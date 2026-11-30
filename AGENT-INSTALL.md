@@ -70,7 +70,8 @@ All operations below run on `[LOCAL]` and modify local app or repository files.
 Repair commands below run on `[LOCAL]`; invite retries and `fetch` run on `[BOT-CLOUD]`, performed by Grok Bot.
 
 - Cloud side reports `couldn't reach the machine that made the invite`: stage 0 step 2 regressed (the Mac's VPN/proxy is intercepting `*.iroh.link` again). Fix it as in stage 0 step 2, run `reason-network stop` on the Mac, and have Grok Bot retry with the same invite.
-- Relay log shows `webhook POST failed`: check the Webhook URL and key by asking the user to run `./install.sh --webhook --lang en` again (substitute their chosen language). Do not read the env file.
+- Relay log shows `webhook POST failed` with an HTTP status code: check the Webhook URL and key by asking the user to run `./install.sh --webhook --lang en` again (substitute their chosen language). Do not read the env file.
+- Relay log shows `code=error` or `webhook POST got no HTTP response`: a wrong key is not the cause. Check the Mac's network; if it works, run `./install.sh --restart-relay` (the relay may be running on a Python that was removed). If it still fails after the restart, check the Webhook URL as above.
 - `install.sh` stops because the Mac is already in a team under another name: names cannot change. Only on the user's explicit decision, ask the user to run `./uninstall.sh --level identity` in their own terminal (it needs typed confirmation and a step with Grok Bot), then start again from stage 1.
 - Anything else, including a stop or exit code 1 this runbook does not describe: show the user the exact output and follow the matching section of the [README](README.md), [UPGRADE](UPGRADE.md) or [UNINSTALL](UNINSTALL.md). Do not improvise a fix.
 

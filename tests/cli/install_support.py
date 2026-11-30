@@ -711,10 +711,10 @@ exit 0""")
         self.assertEqual(proc.stdout.readline().strip(), "locked")
         return proc
 
-    def write_marker(self, name, pid=None):
+    def write_marker(self, name, pid=None, **extra):
         marker = self.home / "Library/Application Support/agent-relay/registered"
         marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(json.dumps({"name": name, "pid": pid or os.getpid(), "at": int(time.time())}))
+        marker.write_text(json.dumps({"name": name, "pid": pid or os.getpid(), "at": int(time.time()), **extra}))
         return marker
 
 

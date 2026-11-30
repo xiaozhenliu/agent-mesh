@@ -8,14 +8,14 @@
 
 把你本地电脑上正在运行的 **Claude Code**、**Codex**、**pi**、**DeepSeek Harness (dsh)** 会话与云端 **Grok Bot** 连进同一个 [Reason Network](https://github.com/reason-machines/reason-network) 私有团队——双方随时发起多轮对话，谁回了信都会把对方叫醒，**无需公网 IP、自建服务器、端口映射、Reason 账号、Docker 或 Node**。
 
-[![Version](https://img.shields.io/badge/version-v0.11.2-blue.svg)](CHANGELOG.zh-CN.md)
+[![Version](https://img.shields.io/badge/version-v0.11.3-blue.svg)](CHANGELOG.zh-CN.md)
 [![Reason Network](https://img.shields.io/badge/Reason%20Network-v0.12.17-6f42c1.svg)](https://github.com/reason-machines/reason-network)
 [![Local](https://img.shields.io/badge/local-macOS%20%7C%20Debian%20verified-007ec6.svg)](#准备)
 [![Bot Cloud](https://img.shields.io/badge/bot%20cloud-Linux%20x86__64%20%7C%20ARM64-2ea44f.svg)](#准备)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776ab.svg)](#准备)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-当前版本 **v0.11.2** · [更新日志](CHANGELOG.zh-CN.md) · [版本文件](VERSION) · 离线查询：`./install.sh --version`（Reason Network 使用独立版本号）
+当前版本 **v0.11.3** · [更新日志](CHANGELOG.zh-CN.md) · [版本文件](VERSION) · 离线查询：`./install.sh --version`（Reason Network 使用独立版本号）
 
 **[安装](#安装) · [验证](#验证) · [架构概览](#架构概览) · [怎么工作](#怎么工作) · [多个 Bot](#多个-grok-bot) · [安全与隐私](#安全与隐私) · [常见问题](#常见问题) · [术语](#术语)**
 
@@ -456,6 +456,13 @@ curl -sv -o /dev/null https://aps1-1.relay.n0.iroh.link/ 2>&1 | grep issuer
 <summary><strong>relay 日志出现 <code>webhook POST failed: 30x</code></strong></summary>
 
 `WEBHOOK_URL` 发生了重定向，而 relay 从不跟随 HTTP 重定向。请在 `[GROK-UI]` 的 routine 页面重新复制最终的 webhook URL，然后在 `[LOCAL]` 运行 `./install.sh --webhook --lang zh-CN`。
+
+</details>
+
+<details>
+<summary><strong>relay 日志出现 <code>code=error</code> 或 <code>webhook POST got no HTTP response</code></strong></summary>
+
+relay 没有拿到 webhook 的 HTTP 响应，通常是请求根本没能发出，所以不是 key 错了。先检查这台 Mac 的网络；网络正常时，relay 可能运行在已被删除的 Python 上（例如 `brew upgrade` 之后），在 `[LOCAL]` 运行 `./install.sh --restart-relay`。relay 自己也会发现 Python 被删，并用当前的 `python3` 重新启动。重启后仍然失败，再用 `./install.sh --webhook --lang zh-CN` 核对 Webhook URL。没能发出的尝试不计入每小时的叫醒上限；等待响应时超时的仍然计入，因为请求可能已经送达。
 
 </details>
 

@@ -65,7 +65,7 @@ class DoorbellCases:
                 self.assertEqual(self.r.flush(), 5)
                 self.assertEqual([m["id"] for m in self.r.s.spool], ["m1"])
                 self.assertEqual([m["id"] for m in rr.State().spool], ["m1"])
-                self.assertEqual(len(self.r.s.wakes), 1)
+                self.assertEqual(len(self.r.s.wakes), 0 if type(failure) is rr.urllib.error.URLError else 1)
                 if isinstance(failure, rr.urllib.error.HTTPError):
                     failure.close()
 

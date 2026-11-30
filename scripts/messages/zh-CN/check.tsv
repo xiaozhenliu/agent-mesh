@@ -80,6 +80,7 @@ check.post_ok	最近一次 webhook POST 成功（code=%s）
 check.post_recovered	最近一次 webhook POST 成功（code=%s；之前失败过，现已恢复）
 check.post_failed	最近一次 webhook POST 失败（code=%s）
 check.post_fix	检查 Webhook URL 和密钥：./install.sh --webhook
+check.post_local_fix	webhook 没有返回 HTTP 响应：先检查这台 Mac 的网络；网络正常就用当前的 Python 重启 relay：./install.sh --restart-relay
 check.post_failures	最近有 webhook POST 失败
 check.registration	relay 注册
 check.name_unknown	不知道 Bot 地址名
@@ -137,6 +138,7 @@ check.relay_python_ok	relay 的 Python：%s
 check.relay_python_odd	relay 的 Python：%s（位于虚拟环境或临时目录中；要更换请运行 ./install.sh --python <path>）
 check.relay_python_missing	relay 使用的 Python %s 不存在或已不能用
 check.relay_python_fix	./update.sh 会另选一个并重启 relay；也可以自己指定：./install.sh --python <path>
+check.relay_python_gone	正在运行的 relay 用的 Python 已被删除（%s 已不存在）
 check.prompt_recover	routine 里可能已经贴了桩，但它需要的云端更新没有得到证实：Grok Bot 可能没有在处理消息
 check.prompt_recover_fix	./update.sh（先查找云端的回信，没有就显示完整提示词请你贴回去）
 check.rename_open	%s 改名为 %s 还没有完成（阶段 %s）

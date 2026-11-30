@@ -47,13 +47,20 @@ Crash safety: `listen` marks a batch read as soon as it returns. Each message is
 Registration: the first listen, and the one after a failed listen, uses --wait 0. Every listen as <LISTEN_NAME>
           that returns writes the session name the engine reported on its last line, with this relay's pid, to
           <state dir>/registered (mode 0600, atomic). install.sh removes it before starting a new relay and waits for
-          it; check.sh compares its time with the engine daemon's start.
+          it; check.sh compares its time with the engine daemon's start. The file also names this relay's
+          standard library (os.py), so check.sh can tell a relay whose Python was removed under it.
+Python:   when the standard library this relay started with disappears (a Homebrew upgrade removes the old
+          version), the relay saves its state and exits, so launchd starts it again on the current python3. It checks
+          before every listen (a batch a listen returned is handled first) and after a doorbell that failed without
+          an HTTP response. Such a doorbell is retried after LOCAL_RETRY_SECONDS, doubling up to
+          LOCAL_RETRY_MAX_SECONDS, and does not count against MAX_WAKES_PER_HOUR; any HTTP answer, error statuses
+          included, does.
 
 Standard library only. Config: ~/.config/agent-relay/env (mode 0600). Never logs secrets or message bodies.
 Message formats: README.md, appendix.
 """
-import hashlib, hmac, html, json, logging, logging.handlers, math, os, re, sqlite3, subprocess, sys, time
-import urllib.request
+import hashlib, hmac, html, http.client, json, logging, logging.handlers, math, os, re, sqlite3, subprocess, sys, time
+import urllib.error, urllib.request
 from pathlib import Path
 
 HOME = Path.home()
@@ -63,6 +70,10 @@ LOG_FILE = Path(os.environ.get("AGENT_RELAY_LOG", HOME / "Library/Logs/agent-rel
 REGISTERED = STATE_DIR / "registered"            # name and pid from the last listen that returned
 RN_DB = HOME / ".reason/network/network.db"     # the engine's message store; RN_DB in the config is for tests only
 RECONCILE_PAGE = 200                             # network.db rows read per query during recovery
+STDLIB_MARK = os.path.realpath(os.__file__) if getattr(os, "__file__", None) else None
+LOCAL_RETRY_SECONDS = 20
+LOCAL_RETRY_MAX_SECONDS = 300
+EXIT_PYTHON_GONE = 3
 
 NAME_SEG = r"[a-z0-9][a-z0-9-]*"
 OUT_TO = re.compile(rf"{NAME_SEG}/{NAME_SEG}(?:@{NAME_SEG})?")
@@ -150,12 +161,41 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
+    def http_error_302(self, req, fp, code, msg, headers):
+        return None
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
 
 WEBHOOK_OPENER = urllib.request.build_opener(NoRedirect)
 
 
 def webhook_open(req, timeout):
     return WEBHOOK_OPENER.open(req, timeout=timeout)
+
+
+def python_gone():
+    return STDLIB_MARK is not None and not os.path.exists(STDLIB_MARK)
+
+
+def not_delivered(e):
+    return isinstance(e, urllib.error.URLError) or not isinstance(e, (OSError, http.client.HTTPException))
+
+
+def local_reason(e):
+    reason = e.reason if isinstance(e, urllib.error.URLError) else e
+    if not isinstance(reason, BaseException):
+        return type(e).__name__
+    parts = [type(reason).__name__]
+    if isinstance(reason, OSError) and isinstance(reason.errno, int):
+        parts.append(f"errno {reason.errno}")
+    if isinstance(reason, ImportError) and isinstance(reason.name, str) and re.fullmatch(r"[\w.]{1,80}", reason.name):
+        parts.append(reason.name)
+    if type(reason) is LookupError:
+        found = re.fullmatch(r"unknown encoding: ([\w.-]{1,40})", str(reason))
+        if found:
+            parts.append(f"unknown encoding {found.group(1)}")
+    return " ".join(parts)
 
 
 def webhook_headers(key):
@@ -597,6 +637,7 @@ class Relay:
         self.last_prune = 0
         self.db_noticed = False
         self.reg_seen = None
+        self.local_fails, self.local_until = 0, 0.0
         self.former, self.former_gone, self.polled, self.poll_failed, self.former_as = [], set(), {}, {}, {}
         found, bad = former_names(cfg.get("FORMER_NAMES"))
         for entry in bad:
@@ -1143,8 +1184,21 @@ class Relay:
         finally:
             db.close()
 
+    def exit_if_python_gone(self):
+        if not python_gone():
+            return
+        self.log.error("the Python this relay runs on was removed (%s is gone, e.g. by a Homebrew upgrade); "
+                       "exiting so launchd starts the relay again on the current python3", STDLIB_MARK)
+        try:
+            self.s.save()
+        except Exception as e:
+            self.log.error("could not save state before exiting: %s", type(e).__name__)
+        raise SystemExit(EXIT_PYTHON_GONE)
+
     def can_wake(self):
         now = time.time()
+        if now < self.local_until:
+            return False, self.local_until - now
         recent = [t for t in self.s.wakes if now - t < 3600]
         if len(recent) >= self.c["MAX_WAKES_PER_HOUR"]:
             return False, 3600 - (now - recent[0])
@@ -1169,6 +1223,7 @@ class Relay:
         req = urllib.request.Request(self.c["WEBHOOK_URL"], data=data, method="POST",
                                      headers=webhook_headers(self.c["WEBHOOK_KEY"]))
         self.s.wakes.append(time.time())
+        reason = None
         try:
             with webhook_open(req, timeout=15) as resp:
                 code = resp.status
@@ -1178,6 +1233,9 @@ class Relay:
                 e.close()
         except Exception as e:
             code = f"error {type(e).__name__}"
+            if not_delivered(e):
+                self.s.wakes.pop()
+                reason = local_reason(e)
         self.log.info("POST %d chars %d bytes sha256=%s code=%s items=[%s]", len(body), len(data),
                       hashlib.sha256(data).hexdigest(), code, ", ".join(str(i["id"]) for i in batch))
         self.s.last_batch = "alerts" if use_alerts else "spool"
@@ -1201,10 +1259,20 @@ class Relay:
             self.log.warning("webhook POST failed: %s; %d alert(s) kept", code, len(chosen))
         else:
             self.log.warning("webhook POST failed: %s; %d item(s) kept in spool", code, len(self.s.spool))
+        if reason is None:
+            self.local_fails, self.local_until = 0, 0.0
+        else:
+            delay = min(LOCAL_RETRY_MAX_SECONDS, LOCAL_RETRY_SECONDS * 2 ** min(self.local_fails, 8))
+            self.local_fails += 1
+            self.local_until = time.time() + delay
+            self.log.warning("webhook POST got no HTTP response (%s); not counted against MAX_WAKES_PER_HOUR, "
+                             "retrying in %d s", reason, delay)
         if isinstance(code, int) and 300 <= code < 400:
             self.log.warning("webhook answered %d; redirects are not followed (the key is sent only to WEBHOOK_URL "
                              "itself); set WEBHOOK_URL to the final address", code)
         self.s.save()
+        if reason is not None:
+            self.exit_if_python_gone()
         return 5 if self.s.spool or self.ready_alerts() else 600
 
     def rung(self, batch):
@@ -1272,7 +1340,8 @@ class Relay:
             self.log.warning("the engine registered this relay as %s, not %s", name, self.me)
         try:
             write_private(REGISTERED, REGISTERED.with_name(f".{REGISTERED.name}.{os.getpid()}"),
-                          json.dumps({"name": name, "pid": os.getpid(), "at": int(time.time())}))
+                          json.dumps({"name": name, "pid": os.getpid(), "at": int(time.time()),
+                                      "stdlib": STDLIB_MARK}))
         except OSError as e:
             self.log.warning("could not write %s: %s", REGISTERED, e)
             return
@@ -1335,6 +1404,7 @@ class Relay:
         wait = self.next_wait(self.flush())   # deliver anything restored from the spool before the first listen
         fresh = True                          # first listen, and the one after a failure, returns at once
         while True:
+            self.exit_if_python_gone()
             w = 0 if fresh else self.former_wait(wait)
             try:
                 r = self.rn("listen", "--as", self.c["LISTEN_NAME"], "--wait", str(w), timeout=w + 60)

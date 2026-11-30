@@ -10,6 +10,7 @@ The relay keeps forwarded bodies for seven days. If `fetch` cannot retrieve one,
 
 - If the cloud stops sending receipts (an older cloud script or `RN_GOT=0`), the relay notices after one extra re-ring, sends one alert, and stops watching new mail until the next receipt arrives. Until then, a turn that stops after claiming new mail and before handling it is recovered only by the orphan scan or a resend. Messages already pending are still re-rung until handled or reported one by one.
 - While receipts are off, only a reply proves a message was handled, so one that was only marked `done` ends with an alert: a false alarm, nothing is lost.
+- A reply does not cancel a doorbell that is still queued on the relay (for example held back by the hourly wake limit); only a `done` receipt does. If the Bot replies in another turn first, the doorbell still goes out, and the turn it wakes finds the message handled and only records `done`: one extra routine run, no second reply.
 - An alert delivered `GOT_MAX_RERINGS + 1` times without being confirmed is dropped and stays only in the relay log (`ALERT` lines).
 - Past 200 alerts waiting, only their count is sent; the individual alerts are in the relay log.
 - Re-ringing gives up after `GOT_MAX_RERINGS` and reports the message; it never retries forever.

@@ -189,6 +189,10 @@ class Check(InstallHarness, unittest.TestCase):
             return f"2026-11-10 09:00:01,000 INFO POST 120 chars 120 bytes sha256={'e' * 64} code={code} items=[m1]"
 
         failed = "2026-11-10 09:00:01,001 WARNING webhook POST failed: error URLError; 1 item(s) kept in spool"
+        local = ("2026-11-10 09:00:01,002 WARNING webhook POST got no HTTP response (LookupError: unknown encoding: "
+                 "idna); not counted against MAX_WAKES_PER_HOUR, retrying in 20 s")
+        local_fix = "-> no HTTP response from the webhook: check this Mac's network; if it works, restart the relay"
+        http_fix = "-> check the Webhook URL and key: ./install.sh --webhook"
         cases = [
             ("failure then success", [post("error URLError"), failed, post(200), "INFO woke Grok Bot with 1 item(s)"],
              "PASS  latest webhook POST succeeded (code=200; recovered after an earlier failure)", False),
@@ -208,6 +212,9 @@ class Check(InstallHarness, unittest.TestCase):
             ("success twice", [post("error URLError"), post(200), post(200)],
              "PASS  latest webhook POST succeeded (code=200)\n", False),
             ("only a failure warning", [failed], "FAIL  recent webhook POST failures", True),
+            ("removed python", [post("error LookupError"), failed.replace("URLError", "LookupError"), local],
+             "FAIL  latest webhook POST failed (code=error LookupError)", True),
+            ("only a no-response warning", [failed, local], "FAIL  recent webhook POST failures", True),
         ]
         for label, lines, expected, fails in cases:
             with self.subTest(label):
@@ -216,6 +223,35 @@ class Check(InstallHarness, unittest.TestCase):
                 if expected:
                     self.assertIn(expected, out)
                 self.assertEqual("webhook POST failed" in out or "webhook POST failures" in out, fails, out)
+                if fails:
+                    local_code = "code=error" in out or label == "only a no-response warning"
+                    self.assertEqual(local_fix in out, local_code, out)
+                    self.assertEqual(http_fix in out, not local_code, out)
+
+    def test_check_reports_a_relay_whose_python_was_removed(self):
+        self.configured(relay="alice")
+        (self.state / "loaded").write_text("")
+        (self.state / "pid").write_text(str(os.getpid()))
+        gone = self.base / "Cellar/python@3.14/3.14.9/lib/python3.14/os.py"
+        present = self.base / "present/os.py"
+        present.parent.mkdir(parents=True)
+        present.write_text("")
+        line = (f"FAIL  the running relay uses a Python that was removed ({gone} no longer exists)\n"
+                "      -> ./install.sh --restart-relay\n")
+
+        def check():
+            return self.run_script("check.sh").stdout
+
+        self.write_marker("demo/alice", stdlib=str(gone))
+        self.assertIn(line, check())
+        for label, pid, stdlib in (("present", None, str(present)), ("another relay", os.getppid(), str(gone)),
+                                   ("older relay", None, None)):
+            with self.subTest(label):
+                self.write_marker("demo/alice", pid=pid, **({} if stdlib is None else {"stdlib": stdlib}))
+                self.assertNotIn("Python that was removed", check())
+        self.write_marker("demo/alice", stdlib=str(gone))
+        (self.state / "dead").write_text("")
+        self.assertNotIn("Python that was removed", check())
 
     def test_check_shows_the_relay_python_and_fails_when_it_is_gone(self):
         def check():

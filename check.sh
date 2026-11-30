@@ -173,11 +173,23 @@ log_checks() {
           ""|2[0-9][0-9]) ok "$(tq check.post_ok "$code")" ;;
           *) ok "$(tq check.post_recovered "$code")" ;;
         esac ;;
+      error\ *) bad "$(tq check.post_failed "$code")" "$(tq check.post_local_fix)" ;;
       *) bad "$(tq check.post_failed "$code")" "$(tq check.post_fix)" ;;
     esac
+  elif tail -n 50 "$log" | grep -q "webhook POST got no HTTP response"; then
+    bad "$(tq check.post_failures)" "$(tq check.post_local_fix)"
   elif tail -n 50 "$log" | grep -q "webhook POST failed"; then
     bad "$(tq check.post_failures)" "$(tq check.post_fix)"
   fi
+}
+
+python_gone_check() {
+  local label="$1" marker="$2" pid gone rc=0
+  pid="$(launchctl print "gui/$(id -u)/$label" 2>/dev/null | sed -n 's/^[[:space:]]*pid = \([0-9][0-9]*\)$/\1/p' | head -n 1)"
+  [ -n "$pid" ] || return 0
+  gone="$(python3 "$names" python-gone "$marker" "$pid" 2>&1)" || rc=$?
+  [ "$rc" = 1 ] && [ -n "$gone" ] || return 0
+  bad "$(tq check.relay_python_gone "$gone")" "./install.sh --restart-relay"
 }
 
 registration() {
@@ -300,6 +312,7 @@ single_bot() {
   fi
   shared_checks
   launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && ok "$(tq check.service_ok)" || bad "$(tq check.service_bad)" "$(tq check.run_webhook)"
+  python_gone_check "$LABEL" "$HOME/Library/Application Support/agent-relay/registered"
   log_checks "$HOME/Library/Logs/agent-relay.log"
 
   # sessions
@@ -364,6 +377,7 @@ bot_section() {
     skip "$(tq check.service)" "$(tq check.service_configured "./install.sh --relay-name $name --wake-bot")"
   else
     launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1 && ok "$(tq check.service_ok)" || bad "$(tq check.service_bad)" "./install.sh --restart-relay"
+    python_gone_check "$label" "$marker"
     log_checks "$log"
     if [ -x "$RN" ] && [ -n "$WHO_OK" ]; then
       registration "$addr" "$label" "$marker" "$fix"

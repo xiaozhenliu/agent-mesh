@@ -4,6 +4,16 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.11.3 — 2026-11-30
+
+Homebrew 升级删掉 relay 启动时用的 Python 后，relay 会自己重启，不再让所有门铃悄悄失败（#73）。用 `agent-mesh update` 更新；从 v0.11.2 升级不更新云端，routine 桩不用重贴。
+
+### 修复
+
+- relay 用的 Python 被删除时，relay 退出，由 launchd 用当前的 `python3` 重新启动。
+- 没能发出的门铃不再占用每小时的叫醒上限；20 秒后重试，之后间隔逐渐拉长。
+- `./check.sh` 会报出 Python 已被删除的 relay；门铃没有拿到 HTTP 响应时，提示先查网络、再运行 `./install.sh --restart-relay`，不再让你核对 Webhook URL 和 key。
+
 ## v0.11.2 — 2026-11-26
 
 安装器和 `agent-mesh update` 按名称读取每个 Bot 的状态，以后的版本给状态加内容时不会让它们读错（#64）。用 `agent-mesh update` 更新；从 v0.11.1 升级不更新云端，routine 桩不用重贴。

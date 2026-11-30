@@ -80,6 +80,7 @@ check.post_ok	latest webhook POST succeeded (code=%s)
 check.post_recovered	latest webhook POST succeeded (code=%s; recovered after an earlier failure)
 check.post_failed	latest webhook POST failed (code=%s)
 check.post_fix	check the Webhook URL and key: ./install.sh --webhook
+check.post_local_fix	no HTTP response from the webhook: check this Mac's network; if it works, restart the relay on the current Python: ./install.sh --restart-relay
 check.post_failures	recent webhook POST failures
 check.registration	relay registration
 check.name_unknown	the Bot address name is not known
@@ -137,6 +138,7 @@ check.relay_python_ok	relay Python: %s
 check.relay_python_odd	relay Python: %s (in a virtual environment or a temporary directory; to move the relay: ./install.sh --python <path>)
 check.relay_python_missing	the relay's Python %s is missing or no longer works
 check.relay_python_fix	./update.sh picks another one and restarts the relay; or choose it yourself: ./install.sh --python <path>
+check.relay_python_gone	the running relay uses a Python that was removed (%s no longer exists)
 check.prompt_recover	the routine stub may be in the routine, but the cloud update it needs was not confirmed: Grok Bot may not be processing messages
 check.prompt_recover_fix	./update.sh (it looks for the cloud reply first, otherwise shows a complete prompt to paste back)
 check.rename_open	the rename of %s to %s is not finished (stage %s)

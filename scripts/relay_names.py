@@ -9,6 +9,9 @@
                                        (empty: none); exit 3 without a database, 2 if it cannot be read
   relay_names.py marker [PATH]         print "<name> <pid> <mtime>" from the relay's registered marker (default in
                                        the relay state directory); exit 3 if there is none, 2 if it is not valid
+  relay_names.py python-gone PATH PID  exit 1 and print the standard library path if the marker PATH was written by
+                                       relay PID and names a standard library that no longer exists (the relay's
+                                       Python was removed under it), else 0
   relay_names.py conflicts NAME [--db PATH]
                                        read `reason-network who --all --json` on stdin; exit 1 with the reason if
                                        NAME, NAME-cloud or NAME-inbox is already taken, 2 if it cannot be checked
@@ -181,6 +184,19 @@ def marker(path):
             or not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0):
         raise ValueError(t("names.marker_fields", path))
     return name, pid, int(st.st_mtime)
+
+
+def python_gone(path, pid):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("pid") != pid:
+        return None
+    stdlib = data.get("stdlib")
+    if not isinstance(stdlib, str) or not os.path.isabs(stdlib) or os.path.exists(stdlib):
+        return None
+    return stdlib
 
 
 def conflicts(directory, name, db):
@@ -555,6 +571,12 @@ def main(argv):
             print(error, file=sys.stderr)
             return 2
         return 0
+    if cmd == "python-gone" and len(args) == 2 and args[1].isdigit():
+        gone = python_gone(args[0], int(args[1]))
+        if gone is None:
+            return 0
+        print(gone)
+        return 1
     if cmd == "name-check":
         db = option(args, "--db") or default_db()
         slot = option(args, "--slot")

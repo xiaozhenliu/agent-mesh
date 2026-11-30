@@ -63,7 +63,8 @@
 以下修复命令均在 `[LOCAL]` 执行；邀请重试和 `fetch` 属于 `[BOT-CLOUD]`，由 Grok Bot 执行。
 
 - 云端报 `couldn't reach the machine that made the invite`：第 0 阶段第 2 步又失效了（Mac 的 VPN/代理又在拦截 `*.iroh.link`）。按第 0 阶段第 2 步修好，在 Mac 上运行 `reason-network stop`，请 Grok Bot 在邀请仍有效时用同一链接重试。
-- 日志报 `webhook POST failed`：请用户运行 `./install.sh --webhook --lang zh-CN` 重新核对 URL 和 key，不读取 env 文件。
+- 日志报 `webhook POST failed` 且带 HTTP 状态码：请用户运行 `./install.sh --webhook --lang zh-CN` 重新核对 URL 和 key，不读取 env 文件。
+- 日志报 `code=error` 或 `webhook POST got no HTTP response`：不是 key 错了。先检查 Mac 的网络；网络正常就运行 `./install.sh --restart-relay`（relay 可能运行在已被删除的 Python 上）；重启后仍然失败，再按上一条核对 Webhook URL。
 - Mac 已用另一个名字入队：不能直接改名。仅在用户明确决定后，请用户在自己的终端里运行 `./uninstall.sh --level identity`（需要输入确认，并有一步在 Grok Bot 里完成），再从第 1 阶段重来。
 - 其他问题，包括本手册没写到的停止或退出码 1：原样展示输出，按[指南](README.zh-CN.md)、[升级](UPGRADE.zh-CN.md)或[卸载](UNINSTALL.zh-CN.md)中对应的章节处理，不要即兴修复。
 

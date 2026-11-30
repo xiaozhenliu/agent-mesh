@@ -4,6 +4,16 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.11.3 — 2026-11-30
+
+After a Homebrew upgrade removes the Python the relay was started with, the relay restarts itself instead of silently failing every doorbell (#73). Update with `agent-mesh update`; updating from v0.11.2 leaves the cloud as it is, and the routine stub needs no new paste.
+
+### Fixed
+
+- The relay exits when its Python is removed, and launchd starts it again on the current `python3`.
+- Doorbells that could not be sent no longer use up the hourly wake limit; they are retried after 20 seconds, then less often.
+- `./check.sh` reports a relay whose Python was removed, and for doorbells that got no HTTP response it suggests checking the network and `./install.sh --restart-relay` instead of the Webhook URL and key.
+
 ## v0.11.2 — 2026-11-26
 
 The installer and `agent-mesh update` read each Bot's state by name, so a later release can add to that state without them misreading it (#64). Update with `agent-mesh update`; updating from v0.11.1 leaves the cloud as it is, and the routine stub needs no new paste.
