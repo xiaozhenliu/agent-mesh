@@ -443,6 +443,17 @@ Reopen any local coding agent sessions that were started before `reason-network 
 </details>
 
 <details>
+<summary><strong>Claude Code shows <code>Held peer message … not delivered to Claude</code></strong></summary>
+
+Reason Network normally delivers a message through the session's own `reason-network mcp`, and Claude Code does not hold it. `/clear` starts a new conversation in the same Claude Code process: Reason Network registers it as a new session with a new address, while the running `reason-network mcp` stays bound to the previous conversation. Messages then go through Claude Code's cross-session delivery, which holds a message when the session bypasses permission prompts and the sender did not attest its permission mode; messages sent with the `reason-network` CLI, as Grok Bot's are, do not attest it. The sender sees `held by Claude Code … has no reason-network mcp of its own`.
+
+The message is not lost: expand it, review it, and approve it to deliver it to the session. To fix the session, reconnect `reason-network` in `/mcp`, or start a new session. Replies sent to the old address do not arrive; check the current one with `reason-network who`.
+
+As a fallback, to deliver such messages without approval, add `"crossSessionInbound": "accept"` to your user settings, `~/.claude/settings.json`; project settings (`.claude/settings.json`, `.claude/settings.local.json`) can only tighten this value, so `accept` there is ignored, and a `hold` set by the repository or by managed settings still takes precedence. With `accept` in a bypass session, incoming text runs without any human check — see [Local agent permissions](#local-agent-permissions).
+
+</details>
+
+<details>
 <summary><strong><code>fetch</code> reports <code>missing</code></strong></summary>
 
 Inspect the `refwd` field:

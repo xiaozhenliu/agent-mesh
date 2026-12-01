@@ -443,6 +443,17 @@ curl -sv -o /dev/null https://aps1-1.relay.n0.iroh.link/ 2>&1 | grep issuer
 </details>
 
 <details>
+<summary><strong>Claude Code 提示 <code>Held peer message … not delivered to Claude</code></strong></summary>
+
+Reason Network 平时经会话自己的 `reason-network mcp` 投递，Claude Code 不会扣信。`/clear` 会在同一个 Claude Code 进程里开始一段新对话：Reason Network 把它登记成新会话，换一个新地址，而正在运行的 `reason-network mcp` 仍绑在之前的对话上。之后的来信改走 Claude Code 的跨会话投递；会话跳过了权限确认、而发件方没有声明自己的权限模式时，这条通道会把来信扣住。用 `reason-network` 命令行发出的消息（Grok Bot 的消息就是这样发的）不带这项声明。发件方看到的结果是 `held by Claude Code … has no reason-network mcp of its own`。
+
+消息没有丢：展开查看后批准，就会送进会话。要让会话恢复正常，在 `/mcp` 里重连 `reason-network`，或者开一个新会话。发往旧地址的回信收不到，当前地址用 `reason-network who` 查看。
+
+作为兜底，若希望这类消息无需批准直接送达，在用户设置 `~/.claude/settings.json` 里加 `"crossSessionInbound": "accept"`；项目设置（`.claude/settings.json`、`.claude/settings.local.json`）只能把这一项改严，写 `accept` 会被忽略，仓库设置或组织托管设置里的 `hold` 仍会优先生效。跳过权限确认的会话再设成 `accept`，收到的文字就不再经过任何人工确认，见[本地 agent 的权限](#本地-agent-的权限)。
+
+</details>
+
+<details>
 <summary><strong><code>fetch</code> 报 <code>missing</code></strong></summary>
 
 查看返回结果里的 `refwd` 字段：
