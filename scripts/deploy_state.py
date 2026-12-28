@@ -88,7 +88,7 @@ def engine_status():
     state = eng.compare(have, pinned())
     if state == "older":
         return "older", have
-    if state != "same":
+    if state not in ("same", "newer"):
         return "refused", have or "-"
     try:
         _, _, _, running = eng.info(home() / ".reason/network", binary)
@@ -209,13 +209,7 @@ def prompt_text(lang, relay=None, mode=None):
         if mode == "thin":
             return render_prompt("routine", lang)
         return render_prompt("routine", lang, team_name=first_person(), relay_name=name, full=True)
-    try:
-        text = Path(bot["env"]).read_text(encoding="utf-8", errors="replace")
-        person = relay_names.parse_env(text).get("PERSON", "")
-    except OSError:
-        person = ""
-    if not (TEAM.fullmatch(person) and len(person) <= 40):
-        raise ValueError(t("state.bot_no_team", relay, bot["env"]))
+    person = bot_person(bot)
     item = bot_entry(data, relay) or {}
     team_hash = item.get("team_hash")
     if not isinstance(team_hash, str) or not re.fullmatch(r"[0-9a-f]{16}", team_hash):
@@ -673,7 +667,7 @@ def mark_bot_prompt(data, args):
     save(data)
 
 
-def cmd_mark(args):
+def cmd_mark(args, engine_version=None):
     data = load_strict()
     if added_bot(args.relay_name, data):
         if args.field == "prompt":
@@ -694,7 +688,7 @@ def cmd_mark(args):
     if args.recover and args.field != "prompt":
         raise ValueError("--recover applies only to the routine prompt")
     if args.field == "cloud_engine":
-        value["version"] = pinned()
+        value["version"] = engine_version or pinned()
     old = entry(data, args.field)
     if args.expect and args.expect != value["hash"]:
         raise SystemExit(t("state.checkout_moved", args.field))
@@ -990,8 +984,6 @@ def cmd_txn_start(args):
            "target": txn_target(data, need, args.lang, args.prompt_bots)}
     if args.participants is not None:
         txn["participants"] = parse_participants(args.participants)
-    elif args.was is not None:
-        txn["relay_was_loaded"] = args.was == "1"
     else:
         raise ValueError(t("state.bad_participants"))
     data["txn"] = txn
@@ -1111,7 +1103,8 @@ LEAD = r"^[ \t>`*_-]*"
 TAIL = r"[ \t`*_]*$"
 
 
-def reply_problems(text, commit, tag=None, engine=None):
+def check_reply(text, commit, tag=None, engine=None):
+    actual = None
     problems = []
     if re.search(LEAD + r"STOP:", text, re.M):
         problems.append(t("reply.stop"))
@@ -1135,18 +1128,21 @@ def reply_problems(text, commit, tag=None, engine=None):
     if engine:
         found_engine = set(re.findall(LEAD + ENGINE_LINE.pattern, text, re.M))
         found_builds = set(re.findall(LEAD + BUILD_LINE.pattern + TAIL, text, re.M))
+        eng = rn_engine()
+        if len(found_engine) == 1:
+            actual = next(iter(found_engine))
         if not found_engine:
             problems.append(t("reply.no_engine"))
-        elif found_engine != {engine}:
+        elif eng.compare(actual, engine) not in ("same", "newer"):
             problems.append(t("reply.other_engine", ", ".join(sorted(found_engine)), engine))
-        allowed = set(rn_engine().PINNED_BUILDS.get(engine, {}).values())
+        allowed = set(eng.PINNED_BUILDS.get(actual or engine, {}).values())
         if not found_builds:
             problems.append(t("reply.no_build"))
         elif not found_builds <= allowed:
-            problems.append(t("reply.unpinned_build", engine))
+            problems.append(t("reply.unpinned_build", actual or engine))
         if not re.search(LEAD + r"engine: launcher ok" + TAIL, text, re.M):
             problems.append(t("reply.no_launcher"))
-    return problems
+    return problems, actual
 
 
 def print_problems(problems):
@@ -1155,12 +1151,16 @@ def print_problems(problems):
 
 
 def cmd_cloud_reply(args):
-    engine = pinned() if args.engine else None
-    problems = reply_problems(sys.stdin.read(), args.commit, args.tag, engine)
+    engine = pinned() if args.engine or args.expect is not None else None
+    problems, actual = check_reply(sys.stdin.read(), args.commit, args.tag, engine)
     if problems:
         print_problems(problems)
         raise SystemExit(1)
-    print(t("reply.match_engine", engine) if engine else t("reply.match"))
+    if args.expect is not None:
+        if not args.expect:
+            raise SystemExit(t("state.checkout_moved", "cloud_engine"))
+        cmd_mark(args, engine_version=actual)
+    print(t("reply.match_engine", actual) if engine else t("reply.match"))
 
 
 def bot_address():
@@ -1277,7 +1277,7 @@ def check_request(args):
     if text is None:
         raise SystemExit(3)
     stops = [line.strip() for line in text.splitlines() if re.match(LEAD + r"STOP:", line)]
-    problems = reply_problems(text, args.commit, args.tag, pinned())
+    problems, actual = check_reply(text, args.commit, args.tag, pinned())
     if problems:
         drop_request(data)
         for line in stops:
@@ -1286,14 +1286,14 @@ def check_request(args):
         raise SystemExit(1)
     for field in CLOUD_PARTS:
         data[field] = {"hash": digest(field, "en"), "state": "confirmed"}
-    data["cloud_engine"]["version"] = pinned()
+    data["cloud_engine"]["version"] = actual
     if legacy_name_status(data) == "unknown":
         data["relay_name"] = relay_name()
     data.pop("request")
     stamp_release(data)
     note = stub_from_update(data, request, text)
     save(data)
-    print(t("reply.match_engine", pinned()))
+    print(t("reply.match_engine", actual))
     if note:
         print(note)
 
@@ -2183,7 +2183,6 @@ def main(argv=None):
     p.add_argument("--lang", default="en", choices=("en", "zh-CN"))
     p.add_argument("--relay-name")
     p.set_defaults(run=lambda a: print(digest(a.field, a.lang, a.relay_name)))
-    sub.add_parser("pinned").set_defaults(run=lambda a: print(pinned()))
     p = sub.add_parser("set-engine")
     p.add_argument("version")
     p.set_defaults(run=cmd_set_engine)
@@ -2230,7 +2229,6 @@ def main(argv=None):
     p = sub.add_parser("txn-start")
     p.add_argument("--lang", required=True, choices=("en", "zh-CN"))
     p.add_argument("--need", required=True)
-    p.add_argument("--was", choices=("0", "1"))
     p.add_argument("--participants")
     p.add_argument("--prompt-bots")
     p.add_argument("--commit", required=True)
@@ -2250,7 +2248,9 @@ def main(argv=None):
     p.add_argument("--commit", required=True)
     p.add_argument("--tag", required=True)
     p.add_argument("--engine", action="store_true")
-    p.set_defaults(run=cmd_cloud_reply)
+    p.add_argument("--confirm-engine", dest="expect")
+    p.set_defaults(run=cmd_cloud_reply, field="cloud_engine", state="confirmed", relay_name=None, lang="en",
+                   if_pending=False, recover=False)
     p = sub.add_parser("release")
     p.add_argument("--repo-url", default=DEFAULT_REPO_URL)
     p.set_defaults(run=cmd_release)
@@ -2260,7 +2260,7 @@ def main(argv=None):
     p = sub.add_parser("request-new")
     p.add_argument("--tag", required=True)
     p.add_argument("--commit", required=True)
-    p.add_argument("--mode", required=True, choices=("line", "block"))
+    p.add_argument("--mode", required=True, choices=("line",))
     p.add_argument("--address")
     p.add_argument("--relay-name")
     p.add_argument("--lang", choices=("en", "zh-CN"))

@@ -1,5 +1,5 @@
 """rn-cloud-add-bot.sh: refusals change nothing, an interrupted registration continues, --check answers the Mac."""
-import json, os, unittest
+import json, os, sqlite3, unittest
 from pathlib import Path
 
 from tests.cloud.bot_support import BotBox, MAINT_STOP, TEAM_HASH, pin_file
@@ -40,6 +40,12 @@ class AddBot(BotBox, unittest.TestCase):
         for p in (d, d / "inbox", d / "threads", self.root / "bots"):
             self.assertEqual(p.stat().st_mode & 0o777, 0o700, p)
         self.assertEqual(list((self.root / "bots").glob(".tmp-*")), [])
+
+    def test_verified_newer_engine_does_not_block_registration(self):
+        pin_file(self.builds, self.engine, "0.13.0")
+        p = self.register()
+        self.assert_done(p)
+        self.assertIn("WARN  Reason Network 0.13.0 is newer than", p.stderr)
 
     def test_a_new_bot_is_claimed_registered_and_answers_the_check(self):
         p = self.register()
@@ -213,6 +219,16 @@ class AddBot(BotBox, unittest.TestCase):
         d = self.claim("beta")
         (d / ".registered").write_text("x\n")
         self.assert_stop(self.register(), "the session table does not show both beta-cloud and beta-inbox")
+
+    def test_an_unreadable_session_table_stops_before_anything_is_created(self):
+        db = sqlite3.connect(self.box / "state" / "network.db")
+        db.execute("DROP TABLE sessions")
+        db.commit()
+        db.close()
+        p = self.register()
+        self.assert_stop(p, "the session table cannot be read, so beta cannot be checked")
+        self.assertIn("the session table of this cloud cannot be read (", p.stderr)
+        self.assertFalse((self.root / "bots" / "beta").exists())
 
     def test_check_refusals(self):
         self.assert_stop(self.check(req="xyz"), "the request id must be 8 to 32")

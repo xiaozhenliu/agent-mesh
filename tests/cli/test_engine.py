@@ -2364,11 +2364,16 @@ class CloudUpgrade(FakeEngineMixin, InstallHarness, unittest.TestCase):
                                  ["engine-backup-20261111T000000Z", "engine-backup-20261111T000000Z-2"])
 
     def test_cloud_upgrade_never_downgrades_a_pinned_newer_build(self):
-        self.cloud("0.13.0")
-        result = self.upgrade()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("never downgrades or replaces it", result.stderr)
-        self.assertEqual(self.version(self.rn), "0.13.0")
+        for layout in ("new", "old"):
+            with self.subTest(layout):
+                self.setUp()
+                self.cloud("0.13.0", layout=layout)
+                result = self.upgrade()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("WARN  Reason Network 0.13.0 is newer than", result.stderr)
+                self.assertEqual(self.version(self.rn), "0.13.0")
+                self.assertEqual(self.engine_line(result.stdout), "0.13.0")
+                self.assertNotIn("curl", self.calls())
 
     def test_cloud_upgrade_replaces_an_unpinned_engine_without_running_it(self):
         for layout in ("new", "old"):

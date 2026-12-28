@@ -78,8 +78,9 @@ if [ -x "$RN" ]; then
   have="$("$RN" --version 2>/dev/null | awk '{print $2}')"
   case "$(python3 "$ENGINE" compare "$have" "${pinned#v}")" in
     same) ok "$(tq check.engine_same "$have")" ;;
+    newer) warn "$(tq check.engine_newer "$have" "${pinned#v}")" "$(tq check.engine_newer_hint)" ;;
     older) bad "$(tq check.engine_older "$have" "${pinned#v}")" "$(tq check.engine_older_fix)" ;;
-    *) bad "$(tq check.engine_other "${have:-$(tq check.unknown_version)}" "${pinned#v}")" "$(tq check.engine_other_fix "${pinned#v}")" ;;
+    *) bad "$(tq check.engine_other "${have:-$(tq check.unknown_version)}")" "$(tq check.engine_other_fix "${pinned#v}")" ;;
   esac
   if [ -f "$LIB/engine-upgrade.json" ]; then
     phase="$(python3 "$ENGINE" txn-get --txn "$LIB/engine-upgrade.json" phase 2>&1)"
@@ -452,7 +453,12 @@ PY
 )"
 case "$cengine" in
   "confirmed ${pinned#v}") ok "$(tq check.cloud_engine_ok "${pinned#v}")" ;;
-  confirmed\ *) bad "$(tq check.cloud_engine_old "${cengine#confirmed }" "${pinned#v}")" "$(tq check.cloud_engine_old_fix)" ;;
+  confirmed\ *)
+    if [ "$(python3 "$ENGINE" compare "${cengine#confirmed }" "${pinned#v}")" = newer ]; then
+      warn "$(tq check.cloud_engine_ok "${cengine#confirmed }")" "$(tq check.engine_newer "${cengine#confirmed }" "${pinned#v}")"
+    else
+      bad "$(tq check.cloud_engine_old "${cengine#confirmed }" "${pinned#v}")" "$(tq check.cloud_engine_old_fix)"
+    fi ;;
   pending\ *) skip "$(tq check.cloud_engine)" "$(tq check.cloud_engine_pending)" ;;
   none) skip "$(tq check.cloud_engine)" "$(tq check.cloud_engine_none)" ;;
   *) skip "$(tq check.cloud_engine)" "$(tq check.cloud_engine_unreadable "$LIB/deployed.json" "$cengine")" ;;

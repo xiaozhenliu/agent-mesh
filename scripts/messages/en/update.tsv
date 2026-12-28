@@ -38,7 +38,7 @@ update.merge_failed	git merge --ff-only to release %s failed; nothing was change
 update.no_checkout	not a git checkout
 update.release_ok	%s at %s; the cloud files in this checkout match it
 update.no_status	could not read the deployment state
-update.engine_refused	Reason Network %s is not the version this release supports (%s) and is never downgraded or replaced; review that installation first
+update.engine_refused	cannot identify the installed Reason Network version (%s). Check the installation before continuing.
 update.renamed	the Bot address name in ~/.config/agent-relay/env (%s) is not the one this Mac installed with (%s). A Bot is renamed only with agent-mesh rename: put LISTEN_NAME=%s back in the env file, then run agent-mesh rename %s
 update.plan_head	== plan (checkout %s, prompt language %s)
 update.plan_txn	  unfinished update stopped at '%s': it is continued first (terminal)
@@ -59,7 +59,7 @@ update.plan_engine_order	  engine order: stop the relays, switch the engine, ins
 update.plan_manual_order	  order: stop relay, pause routine, update cloud and/or prompt, resume routine, start relay
 update.manual_send_this	[GROK-UI] Send this to Grok Bot directly in the chat (not through the routine):
 update.manual_reply_lines	Grok Bot's reply must end with lines that start with the word agent-mesh-result and show the commit\n%s, these checksums and DONE %s:
-update.manual_reply_engine	Before them it must show the engine lines: reason-network %s running (daemon pid ...), the pinned build\nat box/bin/engine/reason-network and launcher ok.
+update.manual_reply_engine	Before them it must show the engine lines: reason-network <version> running (daemon pid ...), the matching pinned build\nat box/bin/engine/reason-network and launcher ok. The version must be %s or newer.
 update.paste_reply	Paste Grok Bot's reply here, then type a line with only a dot (.) and press Enter:
 update.manual_reply_rejected	the cloud side was not recorded as updated. Sort it out with Grok Bot (the routine stays paused), then run ./update.sh again to paste the new reply
 update.prompt_replace	[GROK-UI] Replace the prompt saved in the routine with this one (%s):
@@ -126,7 +126,6 @@ r.updated	updated
 r.confirmed	confirmed
 r.failed	failed; see the messages above
 r.restarted	restarted
-r.engine_confirmed	Reason Network %s confirmed
 r.restart_failed	restart failed; see the messages above
 r.daemon_restarted	daemon restarted
 r.daemon_restarted_on	daemon restarted on %s

@@ -4,6 +4,19 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.11.4 — 2026-12-27
+
+本机 Reason Network 版本较新时，安装器会提示警告并保留现有版本。本版还修复了云端 Bot 对回信失败的处理（#74、#75）。运行 `agent-mesh update` 更新本机和云端，无需重贴 routine 提示词。
+
+### 变更
+
+- 本机 Reason Network 高于 0.12.17 时，安装和更新可以继续，`agent-mesh check` 显示 `WARN`。
+
+### 修复
+
+- 云端 Bot 只有收到引擎明确确认后，才会把回信记为已发送（#74）。
+- 回信准备失败时，Bot 会明确告知消息尚未发出，修正问题后可以重试（#75）。
+
 ## v0.11.3 — 2026-11-30
 
 Homebrew 升级删掉 relay 启动时用的 Python 后，relay 会自己重启，不再让所有门铃悄悄失败（#73）。用 `agent-mesh update` 更新；从 v0.11.2 升级不更新云端，routine 桩不用重贴。

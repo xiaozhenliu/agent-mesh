@@ -32,7 +32,7 @@
 | 组件 | 比较方式 | 不一致时 |
 |---|---|---|
 | relay | 已安装的 `agent_relay.py` 和登录服务文件与当前仓库比较，登录服务文件按 relay 固定使用的 Python 生成 | 安装并重启；新 relay 起不来时换回原来的版本 |
-| 引擎 | `~/.local/bin/reason-network` 与本版本固定的版本比较，看正在运行的守护进程是否在二进制最后一次替换之后启动，并看 `auto_update` 和 `lan` 是否在引擎读取的位置关闭 | 引擎较旧时升级（[Reason Network 引擎](#reason-network-引擎)）；守护进程还在跑被替换前的二进制时重启；设置没有关闭时修正并重启守护进程；引擎更新或认不出版本时停止更新 |
+| 引擎 | `~/.local/bin/reason-network` 与本版本固定的版本比较，看正在运行的守护进程是否在二进制最后一次替换之后启动，并看 `auto_update` 和 `lan` 是否在引擎读取的位置关闭 | 引擎较旧时升级（[Reason Network 引擎](#reason-network-引擎)）；守护进程还在跑被替换前的二进制时重启；设置没有关闭时修正并重启守护进程；遇到较新的引擎会警告并保留现有版本，无法识别版本时停止更新 |
 | dsh 插件 | 已安装 bridge 时，比较已安装的插件文件 | 只替换插件文件，`~/.dsh/cordis.patch.yml` 和你的 bridge 设置保持不变；之后退出并重开 dsh |
 | 云端脚本 | `box/rn-cloud.sh`、`box/rn-fetch.py`、`box/rn-cloud-update.sh`、`box/rn-cloud-add-bot.sh`、`box/rn-routine.py`、`box/rn-names.py` 和规则模板 `prompts/routine-body.md`、`prompts/routine-body.zh-CN.md` 与上次确认的版本比较 | 云端更新，见下文 |
 | 云端初始化 | `box/rn-cloud-setup.sh` 与上次确认的版本比较 | 云端更新，见下文；它运行 `box/rn-cloud-setup.sh --upgrade-engine`，云端迁移都放在这里 |
@@ -108,11 +108,11 @@ agent-mesh 0.7.0 把固定的引擎从 Reason Network 0.10.7 换成 0.12.17（0.
 
 备份里有这台电脑的引擎身份和收到的消息。`./check.sh` 全部通过后删掉它；`./uninstall.sh --level identity` 也会连同部署记录一起删除它。
 
-`./update.sh` 从不降级：引擎比固定版本新或认不出版本时，它停止运行；`./install.sh` 遇到旧引擎会停止，并提示运行 `./update.sh`。二进制已经是 0.12.17、但正在运行的守护进程早于二进制替换启动时，`./update.sh` 会询问是否重启守护进程。
+本机引擎比 0.12.17 新时，`./install.sh` 和 `./update.sh` 会保留现有版本并提示兼容性尚未验证。`./check.sh` 对该版本显示 `WARN`。无法识别版本时，安装和更新都会停止。遇到旧引擎时，`./install.sh` 会停止并提示运行 `./update.sh`。二进制已经是 0.12.17 或更高版本，但正在运行的守护进程早于二进制替换启动时，`./update.sh` 会询问是否重启守护进程。
 
 `[BOT-CLOUD]` 上，每次云端更新都从新 checkout 运行 `bash /workspace/agent-mesh/box/rn-cloud-setup.sh --upgrade-engine`，它检查云端引擎并按同样的方式升级：按固定校验值校验、备份到 `box/engine-backup-<UTC 时间>/`、切换、核对正在运行的守护进程，失败时，旧二进制属于固定构建才换回。云端引擎已经是 0.12.17 时只做检查，需要时启动或重启守护进程。
 
-云端引擎放在 `box/bin/engine/reason-network`；`box/bin/reason-network` 是手动运行命令用的启动器，没有 `REASON_NETWORK_HOME` 时拒绝运行，并始终关闭自动更新。这一步把仍在 `box/bin/reason-network` 的引擎（v0.8.0 及更早）移到 `box/bin/engine`，并写入启动器。现有引擎是否可信只看字节、不运行它：不属于 `box/rn-engine.py` 固定构建的二进制（例如被自动更新替换过的，或早先固定的 0.10.7，它没有固定构建值）不运行就直接换成固定版本，原二进制留在备份里，永不放回。固定版本已经放好之后才失败时，打印只使用新二进制的手动步骤；固定版本没能放好时，启动引擎的文件都不改动，这一步提示排除原因后重新运行。Grok Bot 的回复必须包含 `engine: reason-network 0.12.17 running (daemon pid …)`、属于固定构建的 `engine: pinned build <sha256> at box/bin/engine/reason-network` 和 `engine: launcher ok` 三行；`./update.sh` 自动比对，一致才记录云端引擎已确认。`engine: note: other engine daemons run from box/bin` 一行列出此前从旧路径启动的守护进程；它们已无法替换引擎，这一步也不会停止它们（[故障排除](README.zh-CN.md#常见问题)）。云端引擎是比 0.12.17 新的固定构建时保持不动，这一步失败。
+云端引擎放在 `box/bin/engine/reason-network`；`box/bin/reason-network` 是手动运行命令用的启动器，没有 `REASON_NETWORK_HOME` 时拒绝运行，并始终关闭自动更新。这一步把仍在 `box/bin/reason-network` 的引擎（v0.8.0 及更早）移到 `box/bin/engine`，并写入启动器。现有引擎是否可信只看字节、不运行它：不属于 `box/rn-engine.py` 固定构建的二进制（例如被自动更新替换过的，或早先固定的 0.10.7，它没有固定构建值）不运行就直接换成固定版本，原二进制留在备份里，永不放回。固定版本已经放好之后才失败时，打印只使用新二进制的手动步骤；固定版本没能放好时，启动引擎的文件都不改动，这一步提示排除原因后重新运行。Grok Bot 的回复必须包含 `engine: reason-network <版本> running (daemon pid …)`、属于固定构建的 `engine: pinned build <sha256> at box/bin/engine/reason-network` 和 `engine: launcher ok` 三行；`./update.sh` 自动比对，一致才记录云端引擎已确认。`engine: note: other engine daemons run from box/bin` 一行列出此前从旧路径启动的守护进程；它们已无法替换引擎，这一步也不会停止它们（[故障排除](README.zh-CN.md#常见问题)）。云端安装和更新遇到新版引擎时，只有 SHA-256 与该版本的可信构建匹配，才会保留新版并提示警告。仅凭版本号不能通过校验。
 
 一边是 0.10.7、另一边是 0.12.17 时（哪边先升级都一样），收发、回执和补寄都正常：agent-mesh 0.6.0 起能读懂两个引擎的输出。能在同一次运行里升级 Mac 和云端最好。升级之后适用 Reason Network 0.12 的规则：默认中继在 `compute.reasonmachines.com` 下（[网络](README.zh-CN.md#网络)），离线超过一天的普通会话会连同未读信一起被遗忘（[网络与用量](README.zh-CN.md#网络与用量)）。
 

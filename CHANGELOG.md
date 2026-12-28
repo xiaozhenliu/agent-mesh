@@ -4,6 +4,19 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.11.4 — 2026-12-27
+
+A newer local Reason Network now triggers a warning and stays installed. This release also fixes how the cloud Bot handles failed replies (#74, #75). Run `agent-mesh update` to update both computers. No need to paste the routine prompt again.
+
+### Changed
+
+- With Reason Network newer than 0.12.17, installation and updates continue, and `agent-mesh check` reports `WARN`.
+
+### Fixed
+
+- The cloud Bot marks a reply as sent only when the engine confirms it (#74).
+- If the Bot cannot prepare a reply, it reports that nothing was sent so you can correct the problem and retry (#75).
+
 ## v0.11.3 — 2026-11-30
 
 After a Homebrew upgrade removes the Python the relay was started with, the relay restarts itself instead of silently failing every doorbell (#73). Update with `agent-mesh update`; updating from v0.11.2 leaves the cloud as it is, and the routine stub needs no new paste.

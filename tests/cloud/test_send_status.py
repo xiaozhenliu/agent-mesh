@@ -69,3 +69,34 @@ class SendStatus(unittest.TestCase):
             self.assertEqual(p.stdout.strip(), self.mod.send_status(out))
         self.assertFalse((self.d / "inbox").exists())
         self.assertFalse(log.exists())
+
+
+class SendOutcomeCommand(unittest.TestCase):
+    def run_cli(self, rc, out):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("RN_", "REASON_NETWORK"))}
+        env.update(RN_INBOX_DIR="/nonexistent/inbox", RN_KEY_FILE="/nonexistent/key", RN_BOX="/nonexistent/box",
+                   REASON_NETWORK_HOME="/nonexistent/home")
+        args = [] if rc is None else [rc]
+        return subprocess.run([sys.executable, str(HERE / "rn-fetch.py"), "send-outcome", *args], input=out, env=env,
+                              capture_output=True, text=True, timeout=60)
+
+    def test_it_matches_send_outcome_for_the_four_outputs(self):
+        mod = load("rn_fetch_outcome", HERE / "rn-fetch.py")
+        for out in ("→ demo/bot: queued", "→ demo/bot: Refused by policy", "→ demo/bot: queued (error: x)", "queued"):
+            for rc in (0, 1):
+                with self.subTest(out=out, rc=rc):
+                    p = self.run_cli(str(rc), out)
+                    self.assertEqual((p.returncode, p.stdout, p.stderr), (0, mod.send_outcome(rc, out) + "\n", ""))
+
+    def test_leading_zeros_in_the_exit_code_are_accepted(self):
+        for rc, want in (("0000", "sent"), ("0255", "unknown"), ("0" * 5000, "sent"), ("0" * 5000 + "1", "unknown")):
+            with self.subTest(rc=rc):
+                p = self.run_cli(rc, "→ demo/bot: queued")
+                self.assertEqual((p.returncode, p.stdout, p.stderr), (0, want + "\n", ""))
+
+    def test_an_invalid_exit_code_is_a_usage_error(self):
+        for rc in ("x", "-1", "256", "", None, "1" + "0" * 5000):
+            with self.subTest(rc=rc):
+                p = self.run_cli(rc, "→ demo/bot: queued")
+                self.assertEqual((p.returncode, p.stdout), (2, ""))
+                self.assertIn("usage: rn-fetch.py send-outcome RC", p.stderr)

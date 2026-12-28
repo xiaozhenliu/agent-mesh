@@ -92,7 +92,8 @@ install.recorded_other	this Mac was installed with the Bot address name '%s' (re
 install.env_other	this Mac was installed with the Bot address name '%s', but %s now gives '%s'. A Bot is renamed only with agent-mesh rename: put LISTEN_NAME/CLOUD_NAME/INBOX_NAME back to '%s', then run agent-mesh rename if you want the new name.
 install.other_engine	reason-network already exists at %s; review that installation before using %s
 install.engine_older	existing Reason Network is %s; this release requires %s. Run ./update.sh to upgrade it (it keeps a backup and rolls back on failure); it has not been overwritten
-install.engine_unsupported	existing Reason Network is %s; this release supports %s and never downgrades or replaces a newer or unrecognised engine. Review that installation first; it has not been changed
+install.engine_newer	WARN  Reason Network %s is newer than %s. Compatibility is unverified. Continuing with the installed engine.
+install.engine_unsupported	unrecognised Reason Network version (%s). Check the existing installation. It has not been changed.
 install.unknown_version	of an unknown version
 install.label_nothing	no installation to label yet: install with ./install.sh --name <team-name> --relay-name <address> --grok-name '<its name in Grok>' first; nothing was recorded
 install.not_configured	the relay is not configured yet; run ./install.sh --webhook

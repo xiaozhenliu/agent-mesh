@@ -8,14 +8,14 @@
 
 Connect live **Claude Code**, **Codex**, **pi**, and **DeepSeek Harness (dsh)** sessions on your local computer with a cloud **Grok Bot** in one private [Reason Network](https://github.com/reason-machines/reason-network) team — either side can start a multi-turn conversation and every reply wakes the other, with **no public IP, dedicated server, port forwarding, Reason account, Docker, or Node required**.
 
-[![Version](https://img.shields.io/badge/version-v0.11.3-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.11.4-blue.svg)](CHANGELOG.md)
 [![Reason Network](https://img.shields.io/badge/Reason%20Network-v0.12.17-6f42c1.svg)](https://github.com/reason-machines/reason-network)
 [![Local](https://img.shields.io/badge/local-macOS%20%7C%20Debian%20verified-007ec6.svg)](#prerequisites)
 [![Bot Cloud](https://img.shields.io/badge/bot%20cloud-Linux%20x86__64%20%7C%20ARM64-2ea44f.svg)](#prerequisites)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776ab.svg)](#prerequisites)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-Release **v0.11.3** · [Changelog](CHANGELOG.md) · [Version file](VERSION) · Offline query: `./install.sh --version` (Reason Network has a separate version)
+Release **v0.11.4** · [Changelog](CHANGELOG.md) · [Version file](VERSION) · Offline query: `./install.sh --version` (Reason Network has a separate version)
 
 **[Install](#install) · [Verify](#verify) · [Architecture](#architecture-overview) · [How It Works](#how-it-works) · [Multi-Bot](#several-grok-bots) · [Security](#security-and-privacy) · [Troubleshooting](#troubleshooting) · [Terms](#terms)**
 
@@ -95,9 +95,10 @@ Each computer keeps its own repository clone; files do not sync automatically. O
 
 Review existing setups before running `./install.sh`:
 
-- This flow uses `~/.local/bin/reason-network`, the default `~/.reason/network` state directory, and pinned **v0.12.17**.
+- This flow uses `~/.local/bin/reason-network` and the default `~/.reason/network` state directory. If the engine is missing, the installer downloads **v0.12.17**.
+- If the local engine is newer, `./install.sh` and `./update.sh` warn and keep it. `./check.sh` reports `WARN` because compatibility is unverified.
 - An older engine at `~/.local/bin/reason-network` stops `./install.sh` and points you to `./update.sh` (which upgrades the engine with a backup and rolls back on failure).
-- A different `reason-network` on `PATH`, a newer or unrecognized engine version, or a custom `REASON_NETWORK_HOME` stops `./install.sh` so you can review the existing deployment.
+- A different `reason-network` on `PATH`, an unrecognized engine version, or a custom `REASON_NETWORK_HOME` stops `./install.sh` so you can review the existing deployment.
 - An existing team with the same person name can be reused; a different person name cannot be renamed in place.
 - Uninstalling at `--level identity` or `--level all` removes the default engine's state and agent integrations (`all` also removes the engine binary) and may affect other uses — do not use those levels as general troubleshooting.
 
@@ -153,7 +154,7 @@ cd ~/agent-mesh
 
 **What happens during installation:**
 
-1. **`[LOCAL]` Engine & team** — Downloads Reason Network `v0.12.17`, verifies its pinned SHA-256 checksum, creates your private team, and disables auto-update and LAN broadcasts.
+1. **`[LOCAL]` Engine & team** — Reuses an installed Reason Network `v0.12.17` or newer, or downloads `v0.12.17` and verifies its SHA-256 checksum. It creates your private team, and disables auto-update and LAN broadcasts.
 2. **`[LOCAL]` Agent wiring** — Shows `reason-network setup --dry-run` and **waits for confirmation** before wiring local coding agents.
 3. **`[LOCAL]` + `[GROK-UI]` Routine & relay** — Generates the signing key and prints the routine prompt: by default, the fixed short [routine stub](UPGRADE.md#routine-stub) that loads rules from `[BOT-CLOUD]` on every run. **In `[GROK-UI]`**, create a webhook-triggered routine and paste that prompt, then paste its Webhook URL and key into the `[LOCAL]` terminal. The installer writes local configuration and installs the relay as a macOS login service.
 4. **`[LOCAL]` + `[GROK-UI]` + `[BOT-CLOUD]` Cloud join & key copy** — Prints a team invite and cloud setup prompt. **In `[GROK-UI]`**, send both to Grok Bot. **On `[BOT-CLOUD]`**, the Bot checks the release commit and cloud-script checksums, clones the release, installs the engine, joins the team, and uses CopyToBox to copy the signing key from `[LOCAL]` to `[BOT-CLOUD]`. **Approve CopyToBox in `[GROK-UI]`.**
@@ -396,7 +397,7 @@ Your `[LOCAL]` repository, `[BOT-CLOUD]` clone, and saved routine prompt are sep
 
 - **Coordinated update** — Fast-forwards the checkout to the latest release, compares every component against your local deployment record, and asks once before applying changes. Updates the relay, dsh plugin, and local engine; sends `[BOT-CLOUD]` an update request via Grok Bot and verifies its reply (`--manual` performs the cloud step by hand); and prompts you to re-paste the routine only if the routine stub changed (rule-only changes load automatically from `[BOT-CLOUD]`).
 - **Dry-run, global CLI & multi-Bot** — `./update.sh --plan` previews the diff and steps without changing anything. After your first update, `agent-mesh update` and `agent-mesh check` work from any directory. With several Bots, a single run updates all relays, updates `[BOT-CLOUD]` once, and refreshes prompts for any Bot that needs one ([Several Bots](UPGRADE.md#several-bots)).
-- **Engine upgrades & rollback** — Since `v0.7.0`, `./update.sh` also upgrades Reason Network to `v0.12.17` on both machines with state backups and automatic rollback on failure — see the [upgrade guide](UPGRADE.md) and [Reason Network engine](UPGRADE.md#reason-network-engine).
+- **Engine upgrades & rollback** — Since `v0.7.0`, `./update.sh` also upgrades older Reason Network engines to `v0.12.17` on both machines with state backups and automatic rollback on failure — see the [upgrade guide](UPGRADE.md) and [Reason Network engine](UPGRADE.md#reason-network-engine).
 
 ## Uninstall
 
@@ -587,7 +588,7 @@ This guide uses the following canonical terms across all documentation and promp
 
 | Term | Meaning |
 |---|---|
-| Engine | Reason Network (pinned `v0.12.17`), installed on both computers to handle team membership, sessions, and encrypted transport. |
+| Engine | Reason Network (default download `v0.12.17`), installed on both computers to handle team membership, sessions, and encrypted transport. |
 | Relay | Always-on `[LOCAL]` service (one per Bot) that listens at the Bot address, forwards bodies to `[BOT-CLOUD]`, rings the webhook doorbell, and proxies signed Bot replies to local sessions. Distinct from upstream network relays (iroh / Reason servers). |
 | Routine | Webhook-triggered task in `[GROK-UI]` (one per Bot); each HTTP POST wakes Grok Bot to run its routine prompt. |
 | Routine prompt, routine stub | Text saved inside the routine. Defaults to the **routine stub**: a short fixed English text that loads rules from `[BOT-CLOUD]` on every turn so rule updates require no re-pasting ([Routine stub](UPGRADE.md#routine-stub)). `--full-prompt` embeds the full prompt instead. |

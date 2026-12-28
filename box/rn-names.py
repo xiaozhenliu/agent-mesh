@@ -11,6 +11,10 @@
       which Bot holds NAME; list the earlier messages of NAME-inbox to hold back when NAME is taken back (for a
       removed name the ones its box/bots-removed file lists or a fetch already read, else all of them); how many
       of them are held back.
+  rn-names.py registered NAME | sessions NAME...
+      read-only helpers for rn-cloud.sh and rn-cloud-add-bot.sh over the session table of this cloud: the name the
+      engine registered for NAME (printed as =<name>, nothing when it has none); one line "NAME <registered name or
+      -> <taken or free>" for each NAME. They read no name records and do not check the maintenance lock.
   rn-names.py tombstone NAME...
       run by rn-cloud-uninstall.sh under the exclusive maintenance lock: writes box/bots-removed/NAME for each
       NAME that has none: one JSON line {"removed": UTC time, "rows": [[engine id, source id or null], ...]}
@@ -280,7 +284,7 @@ def maint_problem(mode):
     return module("rn_engine", HERE / "rn-engine.py").maint_problem(str(ROOT / ".maint.lock"), mode)
 
 
-def session_table(names):
+def session_rows(names, taken=True):
     db = BASE / "state" / "network.db"
     try:
         con = sqlite3.connect(f"{db.absolute().as_uri()}?mode=ro", uri=True, timeout=5)
@@ -290,13 +294,17 @@ def session_table(names):
                 row = con.execute("SELECT name FROM sessions WHERE key = ? ORDER BY last_seen DESC LIMIT 1",
                                   ("cli:" + name,)).fetchone()
                 other = con.execute("SELECT key FROM sessions WHERE name = ? AND key != ? LIMIT 1",
-                                    (name, "cli:" + name)).fetchone()
-                table[name] = (row[0] if row else None, other is not None)
+                                    (name, "cli:" + name)).fetchone() if taken else None
+                table[name] = (row, other is not None)
             return table
         finally:
             con.close()
     except sqlite3.Error as e:
-        raise Stop(f"the session table of this cloud cannot be read ({e}); nothing was changed")
+        raise Stop(f"the session table of this cloud cannot be read ({e})")
+
+
+def session_table(names):
+    return {n: (row[0] if row else None, taken) for n, (row, taken) in session_rows(names).items()}
 
 
 def first_alive():
@@ -606,8 +614,30 @@ def held_cmd(args):
     return 0
 
 
+def session_names(args, usage, exact=None):
+    if not args or (exact and len(args) != exact) or not all(NAME.fullmatch(n) and len(n) <= 40 for n in args):
+        raise Stop(f"usage: rn-names.py {usage}")
+    return args
+
+
+def registered_cmd(args):
+    name = session_names(args, "registered NAME", 1)[0]
+    row = session_rows([name], taken=False)[name][0]
+    if row:
+        print(f"={row[0]}")
+    return 0
+
+
+def sessions_cmd(args):
+    table = session_rows(session_names(args, "sessions NAME..."))
+    for n in args:
+        row, taken = table[n]
+        print(n, row[0] if row else "-", "taken" if taken else "free")
+    return 0
+
+
 def main(argv):
-    commands = {"apply": apply, "names": names_cmd, "owner": owner_cmd, "claim-rows": claim_cmd, "held": held_cmd,
+    commands = {"registered": registered_cmd, "sessions": sessions_cmd, "apply": apply, "names": names_cmd, "owner": owner_cmd, "claim-rows": claim_cmd, "held": held_cmd,
                 "tombstone": tombstone_cmd}
     if not argv or argv[0] not in commands:
         print(__doc__, file=sys.stderr)

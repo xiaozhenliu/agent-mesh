@@ -20,10 +20,12 @@ check.relay_unknown	无法确定 relay 是否可以连接
 check.relay_unknown_why	%s；%s
 check.targets_failed	relay_targets.py 运行失败
 check.engine_same	reason-network %s（本版本固定的版本）
+check.engine_newer	Reason Network %s 高于 %s
+check.engine_newer_hint	兼容性尚未验证，可以继续使用已安装的引擎。
 check.engine_older	reason-network %s 比本版本固定的 %s 旧
 check.engine_older_fix	运行 ./update.sh：它会先备份再升级引擎，失败时回滚（UPGRADE.zh-CN.md）
-check.engine_other	本版本不支持 reason-network %s（固定的版本是 %s）
-check.engine_other_fix	agent-mesh 从不降级引擎；请使用为这个引擎版本发布的 agent-mesh，或重新安装 %s
+check.engine_other	无法识别 reason-network 版本（%s）
+check.engine_other_fix	请检查 ~/.local/bin/reason-network --version 的输出，版本号格式应类似 %s
 check.unknown_version	（未知版本）
 check.upgrade_unfinished	有一次引擎升级没有完成
 check.upgrade_unfinished_fix	在终端里运行 ./update.sh：它会先回滚这次切换（备份：%s）

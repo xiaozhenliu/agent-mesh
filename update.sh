@@ -418,7 +418,7 @@ read_status() {
         B_LABELS+=("$LABEL"); B_PLISTS+=("$PLIST"); B_MARKERS+=("$MARKER") ;;
     esac
   done <<< "$out"
-  [ "$S_ENGINE" != refused ] || die update.engine_refused "$S_EVER" "$S_EPIN"
+  [ "$S_ENGINE" != refused ] || die update.engine_refused "$S_EVER"
   case "$S_NAME" in
     "changed "*)
       local recorded current
@@ -605,7 +605,7 @@ cloud_step() {
   tq update.paste_reply >&2
   echo >&2
   read_reply
-  if ! printf '%s' "$REPLY_TEXT" | state cloud-reply --commit "$REL_COMMIT" --tag "$REL_TAG" --engine; then
+  if ! printf '%s' "$REPLY_TEXT" | state cloud-reply --commit "$REL_COMMIT" --tag "$REL_TAG" --confirm-engine "$SHOWN_ENGINE"; then
     die update.manual_reply_rejected
   fi
 }
@@ -826,12 +826,11 @@ guided() {
     if cloud_needed; then
       t update.g_cloud
       cloud_step
-      state mark cloud_engine confirmed --expect "$SHOWN_ENGINE"
       state mark cloud_setup confirmed --expect "$SHOWN_SETUP"
       state mark cloud confirmed --expect "$SHOWN"
       state txn-set stage cloud_done
       S_CLOUD=unchanged; S_SETUP=unchanged; S_CENGINE=unchanged
-      R_CLOUD="$(tq r.updated)"; R_SETUP="$(tq r.confirmed)"; R_CENGINE="$(tq r.engine_confirmed "$S_EPIN")"
+      R_CLOUD="$(tq r.updated)"; R_SETUP="$(tq r.confirmed)"; R_CENGINE="$(tq r.confirmed)"
     fi
     if paste_needed; then
       t update.g_prompt
@@ -1081,7 +1080,7 @@ pending_step() {
 
 cloud_recorded() {
   S_CLOUD=unchanged; S_SETUP=unchanged; S_CENGINE=unchanged
-  R_CLOUD="$(tq r.cloud_updated "$REL_TAG")"; R_SETUP="$(tq r.confirmed)"; R_CENGINE="$(tq r.engine_confirmed "$S_EPIN")"
+  R_CLOUD="$(tq r.cloud_updated "$REL_TAG")"; R_SETUP="$(tq r.confirmed)"; R_CENGINE="$(tq r.confirmed)"
 }
 
 pick_target() {

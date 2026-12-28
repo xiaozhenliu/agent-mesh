@@ -8,14 +8,14 @@
 
 把你本地电脑上正在运行的 **Claude Code**、**Codex**、**pi**、**DeepSeek Harness (dsh)** 会话与云端 **Grok Bot** 连进同一个 [Reason Network](https://github.com/reason-machines/reason-network) 私有团队——双方随时发起多轮对话，谁回了信都会把对方叫醒，**无需公网 IP、自建服务器、端口映射、Reason 账号、Docker 或 Node**。
 
-[![Version](https://img.shields.io/badge/version-v0.11.3-blue.svg)](CHANGELOG.zh-CN.md)
+[![Version](https://img.shields.io/badge/version-v0.11.4-blue.svg)](CHANGELOG.zh-CN.md)
 [![Reason Network](https://img.shields.io/badge/Reason%20Network-v0.12.17-6f42c1.svg)](https://github.com/reason-machines/reason-network)
 [![Local](https://img.shields.io/badge/local-macOS%20%7C%20Debian%20verified-007ec6.svg)](#准备)
 [![Bot Cloud](https://img.shields.io/badge/bot%20cloud-Linux%20x86__64%20%7C%20ARM64-2ea44f.svg)](#准备)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776ab.svg)](#准备)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-当前版本 **v0.11.3** · [更新日志](CHANGELOG.zh-CN.md) · [版本文件](VERSION) · 离线查询：`./install.sh --version`（Reason Network 使用独立版本号）
+当前版本 **v0.11.4** · [更新日志](CHANGELOG.zh-CN.md) · [版本文件](VERSION) · 离线查询：`./install.sh --version`（Reason Network 使用独立版本号）
 
 **[安装](#安装) · [验证](#验证) · [架构概览](#架构概览) · [怎么工作](#怎么工作) · [多个 Bot](#多个-grok-bot) · [安全与隐私](#安全与隐私) · [常见问题](#常见问题) · [术语](#术语)**
 
@@ -95,9 +95,10 @@ flowchart LR
 
 运行 `./install.sh` 前请先核查本机是否装过 Reason Network：
 
-- 本流程固定使用 `~/.local/bin/reason-network`、默认状态目录 `~/.reason/network` 和固定版本 **v0.12.17**。
+- 本流程使用 `~/.local/bin/reason-network` 和默认状态目录 `~/.reason/network`。未安装引擎时，安装器下载 **v0.12.17**。
+- 已安装的本机引擎版本更高时，`./install.sh` 和 `./update.sh` 会提示警告并保留现有版本。由于兼容性尚未验证，`./check.sh` 会显示 `WARN`。
 - `~/.local/bin/reason-network` 上是较旧引擎时，`./install.sh` 会停下并提示运行 `./update.sh`（先备份再升级引擎，失败自动回滚）。
-- `PATH` 其他位置存在 `reason-network`、引擎版本更新或无法识别，或设置了自定义 `REASON_NETWORK_HOME` 时，`./install.sh` 都会停下，请先评估既有部署以免覆盖。
+- `PATH` 其他位置存在 `reason-network`、无法识别引擎版本，或设置了自定义 `REASON_NETWORK_HOME` 时，`./install.sh` 都会停下，请先评估既有部署以免覆盖。
 - 已有同名 person 的团队可直接复用；person 名不同时不支持原地改名。
 - 按 `--level identity` 或 `--level all` 卸载会移除默认引擎的状态与 agent 接入（`all` 连引擎二进制一并删除），可能波及原有用途——切勿把这两个级别当作常规排错手段。
 
@@ -153,7 +154,7 @@ cd ~/agent-mesh
 
 **安装过程一共四步（中途停两次等你操作）：**
 
-1. **`[LOCAL]` 安装引擎与建团队** — 下载 Reason Network `v0.12.17`（校验内置固定 SHA-256），创建只有你一人的私有团队，并关闭自动更新与局域网广播。
+1. **`[LOCAL]` 安装引擎与建团队** — 复用已安装的 Reason Network `v0.12.17` 或更高版本。尚未安装时下载 `v0.12.17` 并校验 SHA-256。随后创建只有你一人的私有团队，并关闭自动更新与局域网广播。
 2. **`[LOCAL]` 接入本地 agent** — 展示 `reason-network setup --dry-run` 计划，**等你确认后**再把本机 coding agent 接入团队。
 3. **`[LOCAL]` + `[GROK-UI]` 配置 routine 与本地 relay** — 生成签名密钥并打印 routine 提示词：默认为简短固定的 [routine 桩](UPGRADE.zh-CN.md#routine-桩)，每次运行时从 `[BOT-CLOUD]` 动态加载规则。**用户在 `[GROK-UI]` 新建一个由 webhook 触发的 routine 并粘贴提示词**，再把界面给出的 Webhook URL 和 key 贴回 `[LOCAL]` 终端。安装器随即写入本地配置，并将 relay 注册为 macOS 登录自启服务。
 4. **`[LOCAL]` + `[GROK-UI]` + `[BOT-CLOUD]` 云端入队与密钥复制** — 打印团队邀请链接和云端提示词。**用户在 `[GROK-UI]` 把这两段一并发给 Grok Bot**。**在 `[BOT-CLOUD]` 上**，Bot 核对发布提交号与云端脚本校验值后克隆该发布版、安装引擎、加入团队，再用 CopyToBox 把签名密钥从 `[LOCAL]` 复制到 `[BOT-CLOUD]`；**用户在 `[GROK-UI]` 批准这次复制**。
@@ -381,7 +382,7 @@ relay 日志仅记录消息 id、字符长度和校验码，绝不记录正文�
 
 ### 网络与用量
 
-- **无账号端到端加密传输** — 引擎开源且固定版本，在本机以无账号模式运行，不向 Reason 官方发送遥测数据。按上游说明，消息在两端引擎间端到端加密，网络中继仅转发密文（本项目未对网络中继做独立审计）。
+- **无账号端到端加密传输** — 默认下载的开源引擎在本机以无账号模式运行，不向 Reason 官方发送遥测数据。按上游说明，消息在两端引擎间端到端加密，网络中继仅转发密文（本项目未对网络中继做独立审计）。
 - **自定义网络中继** — 团队可通过 `reason-network relay <URL>` 切换自建中继（`reason-network relay default` 恢复默认）。团队内每台机器都必须执行同一条命令，包括 `[BOT-CLOUD]`（运行 `REASON_NETWORK_HOME=/workspace/agent-mesh/box/state /workspace/agent-mesh/box/bin/reason-network relay <URL>`，守护进程随后停止并在下次命令时重拉起；离线机器上线后补跑）。指定自定义中继后短邀请码不可用，须使用完整邀请链接（`./install.sh --cloud-prompt` 默认即打印完整链接）。
 - **会话遗忘机制（仅 Reason Network 0.12）** — 引擎守护进程连续运行满 6 小时后，离线超过 1 天的普通 agent 会话会连同其未读消息一并被清理。用 `listen --as` 启动的信箱会话（`[LOCAL]` relay 与 `[BOT-CLOUD]` 云端信箱）不受影响；0.10.7 从不清理会话。准备长时间离线的会话请先把收件箱读完。
 - **叫醒上限与漏洞报告** — 每叫醒一次 Grok Bot 消耗一次用量（relay 默认上限为每小时 20 次）。发现安全问题请按[安全策略](SECURITY.zh-CN.md)私下报告，切勿公开提 Issue。
@@ -396,7 +397,7 @@ relay 日志仅记录消息 id、字符长度和校验码，绝不记录正文�
 
 - **多端协同更新** — 先将本地检出快进到最新发布版，逐项对比本机部署记录，并在动手改动前只询问一次确认。脚本自动更新本地 relay、dsh 插件和本地引擎；云端有变动时从 Mac 向 Grok Bot 发送更新请求并核对回信（加 `--manual` 可改为手动执行云端步骤）；仅当 routine 桩本身变化时才打印新桩请你重贴并由 Bot 确认（单纯规则变更由桩在运行时自动从 `[BOT-CLOUD]` 加载，无需重贴）。
 - **预览计划、全局命令与多 Bot** — `./update.sh --plan` 仅展示差异对比与将执行的步骤，不改动任何部署。首次运行后可在任意目录直接调用 `agent-mesh update` 和 `agent-mesh check`。接有多个 Bot 时，一次运行自动覆盖所有 Bot：所有 relay 同步参与一次引擎切换，云端只更新一次，提示词有变动的 Bot 各自打印新提示词（见[多个 Bot](UPGRADE.zh-CN.md#多个-bot)）。
-- **引擎升级与自动回滚** — 自 `v0.7.0` 起，`./update.sh` 还会把两台电脑上的 Reason Network 升级至 `v0.12.17`（先备份状态，失败自动回滚），详见[升级指南](UPGRADE.zh-CN.md)与 [Reason Network 引擎](UPGRADE.zh-CN.md#reason-network-引擎)。
+- **引擎升级与自动回滚** — 自 `v0.7.0` 起，`./update.sh` 还会把两台电脑上的旧版 Reason Network 升级至 `v0.12.17`（先备份状态，失败自动回滚），详见[升级指南](UPGRADE.zh-CN.md)与 [Reason Network 引擎](UPGRADE.zh-CN.md#reason-network-引擎)。
 
 ## 卸载
 
@@ -587,7 +588,7 @@ Reason Network `0.10.7` 的 `listen` 会将部分尖括号标签做防伪改写�
 
 | 术语 | 含义 |
 |---|---|
-| 引擎 | Reason Network（固定 `v0.12.17`），两端电脑各装一份，负责团队成员、会话管理与加密消息投递。 |
+| 引擎 | Reason Network（默认下载 `v0.12.17`），两端电脑各装一份，负责团队成员、会话管理与加密消息投递。 |
 | relay（传达室） | `[LOCAL]` 上的常驻后台服务（每个 Bot 一个）：在 Bot 地址上收信、将正文转交 `[BOT-CLOUD]`、按门铃叫醒 Grok Bot，并将 Bot 的签名回信代发给本地会话。注意与上游网络中继（iroh / Reason 服务器）区分。 |
 | routine | 在 `[GROK-UI]` 中创建的 webhook 触发任务（每个 Bot 一个）；每收到一次 HTTP POST 就叫醒 Grok Bot 执行 routine 提示词。 |
 | routine 提示词、routine 桩 | routine 中保存的文本。默认为 **routine 桩**：一段简短固定的英文文本，每轮运行时先从 `[BOT-CLOUD]` 加载规则，因此规则更新无需重贴（见 [routine 桩](UPGRADE.zh-CN.md#routine-桩)）；传 `--full-prompt` 时保存完整提示词。 |

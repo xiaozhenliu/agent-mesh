@@ -126,13 +126,26 @@ class Install(InstallHarness, unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("public HTTPS", result.stderr)
 
-    def test_existing_other_version_is_not_overwritten(self):
+    def test_install_keeps_a_newer_engine_and_warns(self):
+        self.fresh()
+        engine = self.home / ".local/bin/reason-network"
+        before = engine.read_bytes()
+        self.env["MOCK_VERSION"] = "0.12.18"
+        result = self.run_script("install.sh", "--name", "demo", "--relay-name", "alice", "--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("WARN  Reason Network 0.12.18 is newer than 0.12.17", result.stderr)
+        self.assertIn("already installed: reason-network 0.12.18", result.stdout)
+        self.assertIn("rn setup --dry-run", self.calls())
+        self.assertNotIn("releases/download", self.calls())
+        self.assertEqual(engine.read_bytes(), before)
+
+    def test_existing_unknown_or_older_version_is_not_overwritten(self):
         engine = self.engine()
         before = engine.read_bytes()
-        self.env["MOCK_VERSION"] = "9.9.9"
+        self.env["MOCK_VERSION"] = "garbage"
         result = self.run_script("install.sh", "--name", "demo")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("never downgrades or replaces a newer or unrecognised engine", result.stderr)
+        self.assertIn("unrecognised Reason Network version", result.stderr)
         self.assertEqual(engine.read_bytes(), before)
         self.env["MOCK_VERSION"] = "0.10.7"
         result = self.run_script("install.sh", "--name", "demo")

@@ -18,6 +18,9 @@ stores what arrives in $REASON_NETWORK_HOME/network.db (table messages, kept eve
                                            300 s) for the inbox lock and exits 1 without writing if it cannot
   rn-fetch.py send-status                  read an `rn send` output on stdin, print only the engine's status words
                                            (no addresses), exit 0; reads no credentials, takes no lock
+  rn-fetch.py send-outcome RC              read an `rn send` output on stdin (stdout then stderr) and its exit
+                                           code RC (0-255), print sent, failed or unknown, exit 0; reads no
+                                           credentials, takes no lock, reads no name records
   rn-fetch.py purge DAYS                   delete received messages, inbox folders, stray logs, remembered
                                            bad rows and thread notes older than DAYS (0 = all); the engine
                                            must be stopped
@@ -1025,6 +1028,14 @@ def main(argv):
     if argv == ["send-status"]:
         status = send_status(sys.stdin.buffer.read().decode("utf-8", "replace"))
         sys.stdout.buffer.write(status.encode("utf-8") + b"\n")
+        return 0
+    if argv[:1] == ["send-outcome"]:
+        rc = (argv[1].lstrip("0") or "0") if len(argv) == 2 else ""
+        if len(argv) != 2 or not re.fullmatch(r"[0-9]+", argv[1]) or len(rc) > 3 or int(rc) > 255:
+            print("usage: rn-fetch.py send-outcome RC   (the exit code of `rn send`, 0-255)", file=sys.stderr)
+            return 2
+        outcome = send_outcome(int(rc), sys.stdin.buffer.read().decode("utf-8", "replace"))
+        sys.stdout.buffer.write(outcome.encode("utf-8") + b"\n")
         return 0
     if argv[:1] == ["purge"]:
         if len(argv) != 2 or not re.fullmatch(r"[0-9]{1,5}", argv[1]):

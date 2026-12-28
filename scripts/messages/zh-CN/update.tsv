@@ -38,7 +38,7 @@ update.merge_failed	git merge --ff-only 到发布版本 %s 失败；没有做任
 update.no_checkout	不是 git checkout
 update.release_ok	%s，提交 %s；这个 checkout 中的云端文件与它一致
 update.no_status	无法读取部署状态
-update.engine_refused	Reason Network %s 不是这个版本支持的版本（%s），不会被降级或替换；请先检查那份安装
+update.engine_refused	无法识别已安装的 Reason Network 版本（%s），请先检查现有安装。
 update.renamed	~/.config/agent-relay/env 中的 Bot 地址名（%s）不是这台 Mac 安装时用的（%s）。Bot 只能用 agent-mesh rename 改名：请把 env 文件里的 LISTEN_NAME 改回 %s，再运行 agent-mesh rename %s
 update.plan_head	== 计划（checkout %s，提示词语言 %s）
 update.plan_txn	  上次未完成的更新停在 '%s'：先继续完成它（需要终端）
@@ -59,7 +59,7 @@ update.plan_engine_order	  引擎顺序：停止 relay，替换引擎，安装�
 update.plan_manual_order	  顺序：停止 relay，暂停 routine，更新云端和/或提示词，恢复 routine，启动 relay
 update.manual_send_this	[GROK-UI] 在对话里直接把下面的内容发给 Grok Bot（不经过 routine）：
 update.manual_reply_lines	Grok Bot 的回复末尾必须有以 agent-mesh-result 开头的几行，显示提交\n%s、下面这些校验和以及 DONE %s：
-update.manual_reply_engine	在它们之前必须有引擎行：reason-network %s running (daemon pid ...)、box/bin/engine/reason-network 的\n固定构建，以及 launcher ok。
+update.manual_reply_engine	在它们之前必须有引擎行：reason-network <版本> running (daemon pid ...)、box/bin/engine/reason-network 对应的\n固定构建，以及 launcher ok。版本须为 %s 或更高。
 update.paste_reply	把 Grok Bot 的回复粘贴到这里，然后输入只有一个点（.）的一行并按回车：
 update.manual_reply_rejected	云端没有记录为已更新。请和 Grok Bot 一起处理（routine 保持暂停），然后重新运行 ./update.sh 粘贴新的回复
 update.prompt_replace	[GROK-UI] 把 routine 里保存的提示词替换成下面这份（%s）：
@@ -126,7 +126,6 @@ r.updated	已更新
 r.confirmed	已确认
 r.failed	失败；见上面的信息
 r.restarted	已重启
-r.engine_confirmed	已确认 Reason Network %s
 r.restart_failed	重启失败；见上面的信息
 r.daemon_restarted	守护进程已重启
 r.daemon_restarted_on	守护进程已在 %s 上重启

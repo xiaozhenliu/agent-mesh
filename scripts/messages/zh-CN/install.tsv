@@ -92,7 +92,8 @@ install.recorded_other	这台 Mac 安装时用的 Bot 地址名是“%s”（记
 install.env_other	这台 Mac 安装时用的 Bot 地址名是“%s”，但 %s 现在写的是“%s”。Bot 只能用 agent-mesh rename 改名：请把 LISTEN_NAME/CLOUD_NAME/INBOX_NAME 改回“%s”，想用新名字时再运行 agent-mesh rename。
 install.other_engine	%s 已经有一个 reason-network；使用 %s 之前请先检查那个安装
 install.engine_older	现有的 Reason Network 是 %s；这个版本需要 %s。请运行 ./update.sh 升级（它会保留备份，失败时回滚）；现有版本没有被覆盖
-install.engine_unsupported	现有的 Reason Network 是 %s；这个版本支持 %s，不会降级，也不会替换更新的或无法识别的引擎。请先检查那个安装；它没有被改动
+install.engine_newer	WARN  Reason Network %s 高于 %s，兼容性尚未验证。继续使用已安装的引擎。
+install.engine_unsupported	无法识别 Reason Network 版本（%s）。请检查现有安装，引擎未被改动。
 install.unknown_version	未知版本
 install.label_nothing	还没有可以记录名字的安装：请先用 ./install.sh --name <team-name> --relay-name <address> --grok-name '<its name in Grok>' 安装；没有记录任何东西
 install.not_configured	relay 还没有配置；请运行 ./install.sh --webhook

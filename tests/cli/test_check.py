@@ -14,6 +14,16 @@ from tests.cli.test_install_add import AddSupport
 
 
 class Check(InstallHarness, unittest.TestCase):
+    def test_newer_engine_is_a_warning(self):
+        self.configured()
+        self.env["MOCK_VERSION"] = "1.0.0"
+        self.write_record({"schema": 1, "cloud_engine": {"state": "confirmed", "version": "0.13.0"}})
+        out = self.run_script("check.sh").stdout
+        self.assertIn("WARN  cloud engine last confirmed at 0.13.0", out)
+        self.assertIn("WARN  Reason Network 1.0.0 is newer than 0.12.17", out)
+        self.assertNotIn("FAIL  reason-network 1.0.0", out)
+        self.assertIn("WARN  Reason Network 1.0.0 高于 0.12.17", self.run_script("check.sh", "--lang", "zh-CN").stdout)
+
     def test_check_reports_the_relay_name_and_its_registration(self):
         self.configured(relay="alice")
         (self.state / "loaded").write_text("")

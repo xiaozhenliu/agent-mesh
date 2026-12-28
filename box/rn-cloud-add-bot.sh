@@ -57,25 +57,10 @@ engine() { python3 -I "$BASE/rn-engine.py" "$@"; }
 D="$BOTS/$NAME"
 
 sessions() {
-  python3 -I - "$BASE/state/network.db" "$NAME-cloud" "$NAME-inbox" <<'PY'
-import sqlite3, sys
-from pathlib import Path
-db, names = Path(sys.argv[1]), sys.argv[2:]
-try:
-    con = sqlite3.connect(f"{db.absolute().as_uri()}?mode=ro", uri=True, timeout=5)
-    try:
-        for name in names:
-            row = con.execute("SELECT name FROM sessions WHERE key = ? ORDER BY last_seen DESC LIMIT 1",
-                              ("cli:" + name,)).fetchone()
-            other = con.execute("SELECT key FROM sessions WHERE name = ? AND key != ? LIMIT 1",
-                                (name, "cli:" + name)).fetchone()
-            print(name, row[0] if row else "-", "taken" if other else "free")
-    finally:
-        con.close()
-except sqlite3.Error as e:
-    print(f"the session table cannot be read: {e}", file=sys.stderr)
-    sys.exit(2)
-PY
+  local out
+  out="$(RN_CLOUD_BASE="$BASE" python3 -I "$BASE/rn-names.py" sessions "$NAME-cloud" "$NAME-inbox")" \
+    || { printf '%s\n' "${out#STOP: }" >&2; return 2; }
+  printf '%s\n' "$out"
 }
 
 both_registered() {
@@ -103,8 +88,11 @@ engine_ok() {
   [ -n "$want" ] || stop "cannot read the pinned engine version from box/rn-cloud-setup.sh; nothing was changed"
   build="$(engine build --bin "$payload")" \
     || stop "box/bin/engine/reason-network is not a Reason Network build pinned by agent-mesh; stop and tell the user (nothing was changed)"
-  [ "${build%% *}" = "$want" ] \
-    || stop "this cloud runs Reason Network ${build%% *}, but this release needs $want; the cloud update must finish first (nothing was changed)"
+  case "$(engine compare "${build%% *}" "$want")" in
+    same) ;;
+    newer) echo "WARN  Reason Network ${build%% *} is newer than $want. Compatibility is unverified. Keeping the installed build." >&2 ;;
+    *) stop "this cloud runs Reason Network ${build%% *}, but this release needs $want; the cloud update must finish first (nothing was changed)" ;;
+  esac
   RN="$(engine cloud-bin --base "$BASE")" || stop "the engine was not checked (see the line above); nothing was changed"
 }
 

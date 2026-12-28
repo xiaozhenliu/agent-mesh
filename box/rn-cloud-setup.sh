@@ -117,20 +117,25 @@ report_engine() {
   fi
 }
 
+warn_newer() {
+  echo "WARN  Reason Network $1 is newer than ${VERSION#v}. Compatibility is unverified. Keeping the installed build." >&2
+}
+
 upgrade_engine() {
   [ -f "$BASE/person" ] && [ -f "$BASE/state/network.db" ] && joined_team \
     || die "this cloud has not joined a team yet; run the setup with the invite first (nothing was changed)"
   export REASON_NETWORK_HOME="$BASE/state" REASON_NETWORK_NO_UPDATE=1 REASON_NETWORK_NO_PROMPT=1 \
     REASON_NETWORK_MACHINE="$MACHINE_NAME"
-  local cur old_bin="" untrusted="" build have state backup base n rc=0
+  local cur old_bin="" untrusted="" build have state backup base n rc=0 target="${VERSION#v}"
   if [ -e "$RN" ] || [ -L "$RN" ]; then cur="$RN"; else cur="$LAUNCHER"; old_bin="$LAUNCHER"; fi
   [ -e "$cur" ] || [ -L "$cur" ] || die "no engine at $cur; run the setup with the invite first (nothing was changed)"
   if build="$(engine build --bin "$cur")"; then
     have="${build%% *}"
     state="$(engine compare "$have" "${VERSION#v}")"
     case "$state" in
-      newer|unknown) die "this cloud has Reason Network ${have:-of an unknown version}; this release supports ${VERSION#v} and never downgrades or replaces it (nothing was changed)" ;;
-      same)
+      unknown) die "unrecognised Reason Network version on this cloud (nothing was changed)" ;;
+      same|newer)
+        if [ "$state" = newer ]; then warn_newer "$have"; target="$have"; fi
         if [ -z "$old_bin" ]; then
           [ -n "$(engine pid --home "$BASE/state")" ] || "$RN" team >/dev/null 2>&1 9>&- || true
           case "$(engine info --home "$BASE/state" --bin "$RN")" in
@@ -153,10 +158,15 @@ upgrade_engine() {
     echo "engine: $cur is not a Reason Network build pinned by agent-mesh; replacing it with ${VERSION#v} without running it (a copy is kept in the backup)"
   fi
   UPGRADE_TMP="$(mktemp -d)"; trap 'rm -rf "$UPGRADE_TMP"' EXIT
-  fetch_engine "$UPGRADE_TMP"
+  if [ "$target" != "${VERSION#v}" ]; then
+    cp "$cur" "$UPGRADE_TMP/reason-network"
+    [ "$(engine build --bin "$UPGRADE_TMP/reason-network")" = "$build" ] || die "the engine changed during migration"
+  else
+    fetch_engine "$UPGRADE_TMP"
+  fi
   backup="$BASE/engine-backup-$(date -u +%Y%m%dT%H%M%SZ)"; base="$backup"; n=1
   while [ -e "$backup" ]; do n=$((n + 1)); backup="$base-$n"; done
-  engine switch --home "$BASE/state" --bin "$RN" --new "$UPGRADE_TMP/reason-network" --pinned "${VERSION#v}" \
+  engine switch --home "$BASE/state" --bin "$RN" --new "$UPGRADE_TMP/reason-network" --pinned "$target" \
     --backup "$backup" ${old_bin:+--old-bin "$old_bin"} ${untrusted:+--untrusted-old} || rc=$?
   case "$rc" in
     0) report_engine; echo "engine: upgrade done" ;;
@@ -222,8 +232,9 @@ if [ -e "$RN" ] || [ -L "$RN" ]; then
   have="${build%% *}"
   case "$(engine compare "$have" "${VERSION#v}")" in
     same) echo "Reason Network $have is already installed" ;;
+    newer) warn_newer "$have" ;;
     older) die "this cloud already has Reason Network $have; this setup installs ${VERSION#v}. Upgrade it with: bash $BASE/rn-cloud-setup.sh --upgrade-engine (nothing was changed)" ;;
-    *) die "this cloud has Reason Network ${have:-of an unknown version}; this release supports ${VERSION#v} and never replaces it (nothing was changed)" ;;
+    *) die "unrecognised Reason Network version on this cloud (nothing was changed)" ;;
   esac
 else
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT

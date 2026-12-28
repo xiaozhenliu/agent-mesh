@@ -180,24 +180,12 @@ wait_connected() { is_connected || die "the Mac is not connected (is it awake an
 
 
 check_registered() {
-  local actual
-  actual="$(python3 -I - "$REASON_NETWORK_HOME/network.db" "$1" <<'PY'
-import sqlite3, sys
-from pathlib import Path
-db, name = Path(sys.argv[1]), sys.argv[2]
-try:
-    con = sqlite3.connect(f"{db.absolute().as_uri()}?mode=ro", uri=True, timeout=5)
-    try:
-        row = con.execute("SELECT name FROM sessions WHERE key = ? ORDER BY last_seen DESC LIMIT 1",
-                          ("cli:" + name,)).fetchone()
-    finally:
-        con.close()
-except sqlite3.Error as e:
-    print(f"nothing (the session table cannot be read: {e})")
-    sys.exit(0)
-print(row[0] if row is not None else "nothing")
-PY
-)" || actual="nothing"
+  local out actual
+  if out="$(RN_CLOUD_BASE="$BASE" python3 -I "$BASE/rn-names.py" registered "$1")"; then
+    case "$out" in =*) actual="${out#=}" ;; *) actual=nothing ;; esac
+  else
+    actual="nothing${out:+ (${out#STOP: })}"
+  fi
   [ "$actual" = "$1" ] \
     || die "the engine registered $actual instead of $PERSON/$1; another session may use this name (README: Troubleshooting)"
 }
@@ -250,28 +238,49 @@ case "${1:-}" in
     to="${2:?to}"; reply_to="${3:-}"
     body="$(cat)"; [ -n "$body" ] || die "empty body"
     wait_connected; register; register_inbox
+    sign_reply() {
+      python3 -I - "$KEY_FILE" "$to" "$reply_to" 3<<<"$body" <<'PY'
+import hmac, hashlib, os, sys, time
+try:
+    key = open(sys.argv[1]).read().strip()
+except OSError as e:
+    sys.exit(f"cannot read the signing key ({e.strerror}); nothing was sent")
+to, reply_to = sys.argv[2], sys.argv[3]
+with open(3, "rb") as f:
+    body = os.fsdecode(f.read()).rstrip()  # the engine trims message text, so sign exactly what the Mac will see
+ts = str(int(time.time()))
+try:
+    if reply_to:
+        nonce = hmac.new(key.encode(), "\n".join(["idem1", to, reply_to, body]).encode(), hashlib.sha256).hexdigest()[:24]
+    else:
+        nonce = os.urandom(12).hex()
+    sig = hmac.new(key.encode(), "\n".join(["v1", to, reply_to, ts, nonce, body]).encode(), hashlib.sha256).hexdigest()
+    envelope = f"RN-OUT v1\nto: {to}\nreply_to: {reply_to}\nts: {ts}\nnonce: {nonce}\nsig: {sig}\n---\n{body}"
+    size = len(envelope.encode())
+except UnicodeEncodeError as e:
+    sys.exit(f"the reply cannot be encoded as UTF-8 ({e.reason}); nothing was sent")
+if size > 61440:
+    sys.exit(f"the reply is too long for one message ({size} bytes after signing, limit 61440); nothing was sent. Shorten it and send again")
+print(envelope, end="")
+PY
+    }
+    sign_reply >/dev/null || die "the reply was not handed to the engine${reply_to:+ and $reply_to was not marked}; fix the problem above before sending again"
     # Mark the reply as started BEFORE the engine sees it, so a crash after this point is never redone silently.
     if [ -n "$reply_to" ] && ! python3 -I "$BASE/rn-fetch.py" replying "$reply_to" >/dev/null; then
       die "could not record $reply_to as replying; nothing was sent, so it is safe to try again"
     fi
-    envelope="$(python3 -I - "$KEY_FILE" "$to" "$reply_to" "$body" <<'PY'
-import hmac, hashlib, os, sys, time
-key = open(sys.argv[1]).read().strip()
-to, reply_to = sys.argv[2], sys.argv[3]
-body = sys.argv[4].rstrip()  # the engine trims message text, so sign exactly what the Mac will see
-ts = str(int(time.time()))
-if reply_to:
-    nonce = hmac.new(key.encode(), "\n".join(["idem1", to, reply_to, body]).encode(), hashlib.sha256).hexdigest()[:24]
-else:
-    nonce = os.urandom(12).hex()
-sig = hmac.new(key.encode(), "\n".join(["v1", to, reply_to, ts, nonce, body]).encode(), hashlib.sha256).hexdigest()
-print(f"RN-OUT v1\nto: {to}\nreply_to: {reply_to}\nts: {ts}\nnonce: {nonce}\nsig: {sig}\n---\n{body}", end="")
-PY
-)"
-    out="$(printf '%s' "$envelope" | rn send "$PERSON/$RELAY" --from "$PERSON/$CLOUD" -)" || die "send failed: $out"
+    envelope="$(sign_reply)" || die "the reply was not handed to the engine${reply_to:+, but $reply_to was already marked as replying}; fix the problem above before sending again"
+    errf="$(mktemp)"
+    rc=0; out="$(printf '%s' "$envelope" | rn send "$PERSON/$RELAY" --from "$PERSON/$CLOUD" - 2>"$errf")" || rc=$?
+    err="$(cat "$errf")"; rm -f "$errf"
+    out="$out${err:+$'\n'$err}"
     echo "$out"
-    status="$(python3 -I "$BASE/rn-fetch.py" send-status <<<"$out")" || die "could not classify the engine output: $out"
-    case "$status" in *refused*|*held*) die "the engine did not accept the message: $out" ;; esac
+    outcome="$(python3 -I "$BASE/rn-fetch.py" send-outcome "$rc" <<<"$out")" || die "could not classify the engine output (exit $rc); it may or may not have been sent. Do not resend: $out"
+    case "$outcome" in
+      sent) ;;
+      failed) die "the engine refused the message; nothing was sent: $out" ;;
+      *) die "the engine did not confirm the message (exit $rc); it may or may not have been sent. Do not resend: $out" ;;
+    esac
     # Don't end the turn while the message still sits in the box's outbox (the box may sleep right after).
     for _ in $(seq 1 30); do
       if [ "$(outbox_count)" = "0" ]; then

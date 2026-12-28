@@ -206,6 +206,20 @@ class Update(InstallHarness, unittest.TestCase):
         self.assertIn("continuing the update that stopped at 'relay_stopped'", result.stdout)
         self.assertNotIn("txn", self.record())
 
+    def test_update_finishes_a_transaction_written_by_v0_8_3(self):
+        repo = self.installed(record=False)
+        result = self.run_tty(repo, "--no-pull", "--manual", answers=["y", "n"])
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        data = self.record()
+        data["txn"].pop("participants")
+        data["txn"]["relay_was_loaded"] = True
+        self.write_record(data)
+        result = self.run_tty(repo, "--no-pull", answers=["y", "y", *self.cloud_reply(repo), "y", "y"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("continuing the update that stopped at 'relay_stopped'", result.stdout)
+        self.assertNotIn("txn", self.record())
+        self.assertTrue(self.loaded())
+
     def test_update_rerun_stops_the_restored_relay_before_continuing(self):
         repo = self.paused_after_cloud()
         result = self.run_tty(repo, "--no-pull", answers=["y", "y", "y", "y"])
@@ -382,6 +396,31 @@ class Update(InstallHarness, unittest.TestCase):
                 result = self.cloud_reply_check(repo, text)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("mismatch:", result.stdout)
+
+    def test_newer_cloud_reply_requires_its_own_build_and_records_the_actual_version(self):
+        repo = self.installed()
+        helper = repo / "box/rn-engine.py"
+        newer_build = "e" * 64
+        with helper.open("a") as stream:
+            stream.write(f'\nPINNED_BUILDS["0.13.0"] = {{"test": "{newer_build}"}}\n')
+        previous = next(iter(rn_engine().PINNED_BUILDS["0.12.17"].values()))
+        reply = self.good_reply(repo).replace("0.12.17 running", "0.13.0 running")
+        args = ("--confirm-engine", self.digest(repo, "cloud_engine"))
+        rejected = self.cloud_reply_check(repo, reply, *args)
+        self.assertEqual(rejected.returncode, 1, rejected.stdout + rejected.stderr)
+        self.assertIn("not a pinned Reason Network 0.13.0 build", rejected.stdout)
+        self.assertEqual(self.record()["cloud_engine"]["version"], "0.12.17")
+        verified = reply.replace(previous, newer_build)
+        accepted = self.cloud_reply_check(repo, verified, *args)
+        self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+        self.assertEqual(self.record()["cloud_engine"]["version"], "0.13.0")
+        self.cloud_changed(repo)
+        reply = self.good_reply(repo).replace("0.12.17 running", "0.13.0 running")
+        self.bot_replies(body=reply.replace(previous, newer_build))
+        result = self.run_script("update.sh", "--no-pull", "--yes", root=repo)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("match: commit, checksums and engine 0.13.0", result.stdout)
+        self.assertEqual(self.record()["cloud_engine"]["version"], "0.13.0")
 
     def test_cloud_reply_with_the_engine_needs_a_pinned_build_and_the_launcher(self):
         repo = self.installed()
@@ -1363,14 +1402,23 @@ class Update(InstallHarness, unittest.TestCase):
         self.assertEqual(self.relay_files()[1].read_bytes(), before)
         self.assertNotIn("relay_python", self.record())
 
-    def test_update_stops_when_the_engine_is_newer_or_unknown(self):
+    def test_update_keeps_a_newer_engine_and_warns(self):
         repo = self.installed()
-        for version in ("0.13.0", "garbage"):
-            self.env["MOCK_VERSION"] = version
-            result = self.run_script("update.sh", "--no-pull", root=repo)
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("never downgrades or replaces a newer or unrecognised engine", result.stderr)
+        self.env["MOCK_VERSION"] = "0.13.0"
+        for args in (("--plan",), ()):
+            result = self.run_script("update.sh", "--no-pull", *args, root=repo)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("WARN  Reason Network 0.13.0 is newer than 0.12.17", result.stderr)
             self.assertEqual(self.service_changes(), [])
+        self.assertNotIn("releases/download", self.calls())
+
+    def test_update_stops_when_the_engine_is_unknown(self):
+        repo = self.installed()
+        self.env["MOCK_VERSION"] = "garbage"
+        result = self.run_script("update.sh", "--no-pull", root=repo)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("unrecognised Reason Network version", result.stderr)
+        self.assertEqual(self.service_changes(), [])
 
     def test_update_replaces_only_the_dsh_plugin_file(self):
         repo = self.installed()

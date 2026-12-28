@@ -65,7 +65,7 @@ else
 fi
 echo "READY $TAG"
 AGENT_MESH_SETUP
-2. [BOT-CLOUD] 运行 /workspace/agent-mesh/box/rn-cloud-setup.sh '<invite-link>' <team-name> <relay-name>。这个脚本会把同版本的 reason-network 下载到 box/bin/engine（box/bin/reason-network 只是启动器），以 box/state 作为引擎目录加入团队，并关掉 auto_update、lan、tray。使用这段提示词上方提供的邀请链接。然后运行 cat /workspace/agent-mesh/box/relay：输出是 <relay-name> 时继续；文件不存在而 <relay-name> 是 bot 时也继续；其他情况停止，告诉用户云端仓库比 Mac 上的安装器旧。
+2. [BOT-CLOUD] 运行 /workspace/agent-mesh/box/rn-cloud-setup.sh '<invite-link>' <team-name> <relay-name>。这个脚本使用 box/bin/engine 中经过校验的 reason-network，未安装时下载默认版本（box/bin/reason-network 只是启动器），以 box/state 作为引擎目录加入团队，并关掉 auto_update、lan、tray。使用这段提示词上方提供的邀请链接。然后运行 cat /workspace/agent-mesh/box/relay：输出是 <relay-name> 时继续；文件不存在而 <relay-name> 是 bot 时也继续；其他情况停止，告诉用户云端仓库比 Mac 上的安装器旧。
 3. [LOCAL] → [BOT-CLOUD] 用 CopyToBox 复制密钥：源文件是用户本地电脑的 <mac-home>/.config/agent-relay/outbound.key，目标文件是你的 Bot 云电脑的 /workspace/agent-mesh/box/outbound.key。源路径要写绝对路径；由用户在 [GROK-UI] 批准复制。复制后在 [BOT-CLOUD] 对目标文件执行 chmod 600。源路径属于用户 Mac，不要尝试在云电脑直接读取它，密钥内容不要出现在聊天里。
 4. [BOT-CLOUD] 运行 /workspace/agent-mesh/box/rn-cloud.sh who，应该能看到 [LOCAL] 用户本地电脑上的会话。确认后回我一句「cloud 已接入」。这表示云电脑已入队，双向收发还要按安装手册验证。
 ```

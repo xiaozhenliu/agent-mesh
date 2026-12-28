@@ -53,7 +53,25 @@ elif args[:1] == ["send"]:
                          start_new_session=True)
         while not os.path.exists(ready):
             time.sleep(0.05)
-    print(f"→ {args[1]}: queued" + (": held for approval" if mode == "held" else ""))
+    a = args[1]
+    shaped = {"refused-caps": (f"→ {a}: Refused by policy", "", 0), "queued-error": (f"→ {a}: queued (error: x)", "", 0),
+              "bare-queued": ("queued", "", 0), "no-session": ("no session called 'x'", "", 0),
+              "rc-queued": (f"→ {a}: queued", "", 3), "rc-refused": ("refused: x", "", 3),
+              "err-error": (f"→ {a}: queued", "error: x", 0), "err-refused": (f"→ {a}: queued", "Refused by policy", 0)}
+    if mode in shaped:
+        so, se, rc = shaped[mode]
+        print(so)
+        if se:
+            print(se, file=sys.stderr)
+        sys.exit(rc)
+    if mode == "split":
+        sys.stdout.write(f"→ {a}")
+        sys.stdout.flush()
+        print("error: x", file=sys.stderr, flush=True)
+        sys.stdout.write(": queued\n")
+        sys.stdout.flush()
+        sys.exit(0)
+    print(f"→ {a}: queued" + (": held for approval" if mode == "held" else ""))
 '''
 
 
@@ -71,6 +89,7 @@ class Cloud(unittest.TestCase):
         (self.box / "outbound.key").write_text(KEY + "\n")
         (self.box / "rn-fetch.py").symlink_to(HERE / "rn-fetch.py")
         (self.box / "rn-engine.py").symlink_to(HERE / "rn-engine.py")
+        (self.box / "rn-names.py").symlink_to(HERE / "rn-names.py")
         (self.box / "bin" / "engine").mkdir()
         engine = self.box / "bin" / "engine" / "reason-network"
         engine.write_text(FAKE_ENGINE.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
@@ -164,7 +183,7 @@ class Cloud(unittest.TestCase):
 
     def test_planted_modules_next_to_the_scripts_or_in_the_cwd_are_not_imported(self):
         marker = self.d / "planted"
-        for name in ("rn-fetch.py", "rn-engine.py"):
+        for name in ("rn-fetch.py", "rn-engine.py", "rn-names.py"):
             (self.box / name).unlink()
             (self.box / name).write_bytes((HERE / name).read_bytes())
         for d in (self.box, self.d):
@@ -249,8 +268,180 @@ class Cloud(unittest.TestCase):
         self.env["FAKE_SEND"] = "held"
         p = self.cloud("send", "sheldon/other", body="reply text")
         self.assertNotEqual(p.returncode, 0)
-        self.assertIn("did not accept", p.stderr)
+        self.assertIn("the engine did not confirm the message (exit 0)", p.stderr)
         self.assertNotIn("handed to the Mac", p.stdout)
+
+    def assert_send_stops(self, mode, text, reply_to="A", rc=1):
+        self.env["FAKE_SEND"] = mode
+        p = self.cloud("send", "demo/other", reply_to, body="reply text")
+        self.assertEqual(p.returncode, rc, p.stdout + p.stderr)
+        self.assertIn(text, p.stderr)
+        if "nothing was sent" not in text:
+            self.assertIn("Do not resend", p.stderr)
+        self.assertNotIn("handed to the Mac", p.stdout)
+        self.assertEqual(len(self.engine_sends()), 1)
+        self.assertFalse((self.inbox / reply_to / "done").exists())
+        self.assertTrue((self.inbox / reply_to / "replying").exists())
+
+    def test_send_stops_when_the_engine_output_is_not_a_clear_acceptance(self):
+        refused = "the engine refused the message; nothing was sent"
+        unsure = "the engine did not confirm the message (exit 0)"
+        for mode, text in (("refused-caps", refused), ("no-session", refused), ("queued-error", unsure),
+                           ("bare-queued", unsure), ("err-error", unsure), ("err-refused", refused),
+                           ("split", unsure), ("held", unsure)):
+            with self.subTest(mode=mode):
+                self.setUp()
+                self.assert_send_stops(mode, text)
+
+    def test_send_stops_on_a_nonzero_exit_whatever_the_output(self):
+        self.assert_send_stops("rc-queued", "the engine did not confirm the message (exit 3)")
+        self.setUp()
+        self.assert_send_stops("rc-refused", "the engine refused the message; nothing was sent")
+
+    def test_send_prints_both_engine_streams_in_order(self):
+        self.env["FAKE_SEND"] = "err-error"
+        p = self.cloud("send", "demo/other", "A", body="reply text")
+        self.assertIn("→ demo/bot: queued\nerror: x", p.stdout)
+
+    def test_a_held_reply_leaves_no_done_marker(self):
+        self.assert_send_stops("held", "the engine did not confirm the message (exit 0)")
+
+    def envelope_parts(self, text):
+        head, body = text.split("\n---\n", 1)
+        return dict(l.split(": ", 1) for l in head.splitlines()[1:]), body
+
+    def envelope_overhead(self, to="demo/other", reply_to="A"):
+        return len(f"RN-OUT v1\nto: {to}\nreply_to: {reply_to}\nts: {'0' * 10}\nnonce: {'0' * 24}\nsig: {'0' * 64}\n---\n".encode())
+
+    def out_sends(self):
+        return [s for s in self.engine_sends() if s["body"].startswith("RN-OUT")]
+
+    def assert_stopped_before_marking(self, p, text, reply_to="A"):
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn(text, p.stderr)
+        self.assertIn(f"the reply was not handed to the engine and {reply_to} was not marked", p.stderr)
+        self.assertEqual(self.out_sends(), [])
+        self.assertFalse((self.inbox / reply_to / "replying").exists())
+
+    def age(self, mid, mark, seconds=4000):
+        t = time.time() - seconds
+        os.utime(self.inbox / mid / mark, (t, t))
+
+    def test_a_too_long_reply_stops_before_replying_and_the_claimed_id_is_complete_again(self):
+        self.put_fwd("A", "question")
+        self.assertEqual(self.cloud("fetch", "A").returncode, 0)
+        p = self.cloud("send", "demo/other", "A", body="字" * 22000)
+        self.assert_stopped_before_marking(p, "the reply is too long for one message")
+        self.assertIn("limit 61440); nothing was sent. Shorten it and send again", p.stderr)
+        self.assertTrue((self.inbox / "A" / "claimed").exists())
+        self.age("A", "claimed")
+        p = self.cloud("fetch", "A")
+        self.assertEqual(json.loads(p.stdout.splitlines()[0])["status"], "complete")
+
+    def test_a_too_long_reply_to_a_working_id_leaves_it_uncertain_without_replying_at(self):
+        self.put_fwd("A", "question")
+        self.assertEqual(self.cloud("fetch", "A").returncode, 0)
+        self.assertEqual(self.cloud("working", "A").returncode, 0)
+        p = self.cloud("send", "demo/other", "A", body="字" * 22000)
+        self.assert_stopped_before_marking(p, "the reply is too long for one message")
+        self.age("A", "claimed")
+        self.age("A", "working")
+        p = self.cloud("fetch", "A")
+        r = json.loads(p.stdout.splitlines()[0])
+        self.assertEqual(r["status"], "uncertain")
+        self.assertIn("working_at", r)
+        self.assertNotIn("replying_at", r)
+
+    def test_a_body_over_128_kib_after_trimming_is_too_long_not_an_argument_error(self):
+        p = self.cloud("send", "demo/other", "A", body="x" * 131073)
+        self.assert_stopped_before_marking(p, "the reply is too long for one message")
+        self.assertNotIn("Argument list too long", p.stderr)
+
+    def test_trailing_whitespace_over_128_kib_is_trimmed_and_the_reply_goes_out(self):
+        p = self.cloud("send", "demo/other", "A", body="x" + " " * 131072)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        (s,) = self.engine_sends()
+        self.assertEqual(self.envelope_parts(s["body"])[1], "x")
+        self.assertTrue((self.inbox / "A" / "done").exists())
+
+    def test_the_envelope_limit_is_exactly_61440_bytes(self):
+        room = 61440 - self.envelope_overhead()
+        n, k = room // 3, room % 3
+        for extra, goes in ((0, True), (1, False)):
+            with self.subTest(size=61440 + extra):
+                self.setUp()
+                body = "字" * n + "x" * (k + extra)
+                p = self.cloud("send", "demo/other", "A", body=body)
+                if goes:
+                    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                    (s,) = self.engine_sends()
+                    self.assertEqual(len(s["body"].encode()), 61440)
+                    self.assertEqual(self.envelope_parts(s["body"])[1], body)
+                    self.assertTrue((self.inbox / "A" / "done").exists())
+                else:
+                    self.assert_stopped_before_marking(p, "(61441 bytes after signing, limit 61440)")
+
+    def test_an_unreadable_signing_key_stops_before_replying(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads any file")
+        key = self.box / "outbound.key"
+        key.chmod(0)
+        self.addCleanup(key.chmod, 0o600)
+        p = self.cloud("send", "demo/other", "A", body="reply text")
+        self.assert_stopped_before_marking(p, "cannot read the signing key (Permission denied); nothing was sent")
+        key.chmod(0o600)
+        p = self.cloud("send", "demo/other", "A", body="reply text")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(len(self.engine_sends()), 1)
+
+    def test_line_breaks_in_the_body_are_signed_as_the_old_algorithm_did(self):
+        import hashlib, hmac
+        raw = "first\r\nsecond\rthird\n\nlast line\r\n\n"
+        p = self.cloud("send", "demo/other", "A", body=raw)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        (s,) = self.engine_sends()
+        fields, body = self.envelope_parts(s["body"])
+        want = raw.rstrip()
+        self.assertEqual(body, want)
+        nonce = hmac.new(KEY.encode(), "\n".join(["idem1", "demo/other", "A", want]).encode(),
+                         hashlib.sha256).hexdigest()[:24]
+        sig = hmac.new(KEY.encode(), "\n".join(["v1", "demo/other", "A", fields["ts"], nonce, want]).encode(),
+                       hashlib.sha256).hexdigest()
+        self.assertEqual((fields["nonce"], fields["sig"]), (nonce, sig))
+
+    def test_a_reply_to_the_same_target_and_body_gets_the_same_nonce_but_a_plain_send_does_not(self):
+        for reply_to in ("A", "A"):
+            self.assertEqual(self.cloud("send", "demo/other", reply_to, body="same text").returncode, 0)
+        for _ in range(2):
+            self.assertEqual(self.cloud("send", "demo/other", body="same text").returncode, 0)
+        a1, a2, b1, b2 = (self.envelope_parts(s["body"])[0]["nonce"] for s in self.engine_sends())
+        self.assertEqual(a1, a2)
+        self.assertNotEqual(b1, b2)
+
+    def old_cloud_script(self):
+        text = (HERE / "rn-cloud.sh").read_text()
+        a, b = text.index('    errf="$(mktemp)"'), text.index("    # Don't end the turn while")
+        old = ('''    out="$(printf '%s' "$envelope" | rn send "$PERSON/$RELAY" --from "$PERSON/$CLOUD" -)" || die "send failed: $out"
+    echo "$out"
+    status="$(python3 -I "$BASE/rn-fetch.py" send-status <<<"$out")" || die "could not classify the engine output: $out"
+    case "$status" in *refused*|*held*) die "the engine did not accept the message: $out" ;; esac
+''')
+        path = self.d / "rn-cloud-old.sh"
+        path.write_text(text[:a] + old + text[b:])
+        return path
+
+    def test_an_old_cloud_script_with_the_new_fetch_script_still_records_done(self):
+        p = subprocess.run(["bash", str(self.old_cloud_script()), "send", "demo/other", "A"], env=self.env,
+                           input="reply text", capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("handed to the Mac", p.stdout)
+        self.assertTrue((self.inbox / "A" / "done").exists())
+
+    def test_a_fetch_script_without_send_outcome_stops_after_the_engine_took_the_message(self):
+        link = self.box / "rn-fetch.py"
+        link.unlink()
+        link.write_text((HERE / "rn-fetch.py").read_text().replace('"send-outcome"', '"send-outcomx"'))
+        self.assert_send_stops("ok", "could not classify the engine output (exit 0)")
 
     def test_send_fails_when_the_output_cannot_be_classified(self):
         (self.box / "rn-fetch.py").unlink()
@@ -482,5 +673,30 @@ class Cloud(unittest.TestCase):
         db.close()
         self.env["FAKE_REGISTER"] = json.dumps({"bot-inbox": "-"})
         p = self.cloud("who")
-        self.assertNotEqual(p.returncode, 0)
-        self.assertIn("registered nothing", p.stderr)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("the engine registered nothing (the session table of this cloud cannot be read (", p.stderr)
+        self.assertIn(")) instead of demo/bot-inbox", p.stderr)
+
+    def test_a_helper_that_fails_silently_counts_as_nothing_registered(self):
+        (self.box / "rn-names.py").unlink()
+        (self.box / "rn-names.py").write_text("import sys\nsys.exit(1)\n")
+        p = self.cloud("who")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("the engine registered nothing instead of demo/bot-inbox", p.stderr)
+        self.assertNotIn("()", p.stderr)
+
+    def test_registration_check_compares_the_whole_registered_name(self):
+        cases = (("bot-inbox", "bot-inbox", "bot-inbox other", "registered bot-inbox other instead of demo/bot-inbox"),
+                 ("bot-inbox", "bot-inbox", "", "registered  instead of demo/bot-inbox"),
+                 ("nothing", "nothing", None, "registered None instead of demo/nothing"))
+        for inbox, fake, registered, want in cases:
+            with self.subTest(registered=registered):
+                db = sqlite3.connect(self.box / "state" / "network.db")
+                db.execute("DELETE FROM sessions")
+                db.execute("INSERT INTO sessions (name, key, last_seen) VALUES (?, ?, 1)", (registered, "cli:" + inbox))
+                db.commit()
+                db.close()
+                self.env.update(RN_INBOX_NAME=inbox, FAKE_REGISTER=json.dumps({fake: "-"}))
+                p = self.cloud("who")
+                self.assertEqual(p.returncode, 1, p.stderr)
+                self.assertIn(want, p.stderr)

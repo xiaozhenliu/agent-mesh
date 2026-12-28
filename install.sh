@@ -1408,17 +1408,19 @@ fi
 existing="$(command -v reason-network || true)"
 [ -z "$existing" ] || [ "$existing" = "$RN" ] || die "$(tq install.other_engine "$existing" "$RN")"
 ENGINE_STATE=absent
+installed_version="${VERSION#v}"
 if [ -x "$RN" ]; then
   installed_version="$("$RN" --version 2>/dev/null 9>&- | awk '{print $2}')" || installed_version=""
   ENGINE_STATE="$(rn_engine compare "$installed_version" "${VERSION#v}")"
   case "$ENGINE_STATE" in
     same) ;;
+    newer) t install.engine_newer "$installed_version" "${VERSION#v}" >&2 ;;
     older)
       case "$MODE" in
         full) die "$(tq install.engine_older "$installed_version" "${VERSION#v}")" ;;
         preflight) echo "engine: Reason Network $installed_version is older than ${VERSION#v}; ./update.sh upgrades it" ;;
       esac ;;
-    *) die "$(tq install.engine_unsupported "${installed_version:-$(tq install.unknown_version)}" "${VERSION#v}")" ;;
+    *) die "$(tq install.engine_unsupported "${installed_version:-$(tq install.unknown_version)}")" ;;
   esac
 fi
 
@@ -1516,8 +1518,8 @@ else
   t install.relay_unchecked "${relays:-$(tq install.targets_failed)}"
 fi
 
-say "$(tq install.step_engine "$VERSION")"
-if [ -x "$RN" ] && [ "$("$RN" --version 2>/dev/null 9>&- | awk '{print $2}')" = "${VERSION#v}" ]; then
+say "$(tq install.step_engine "v$installed_version")"
+if [ "$ENGINE_STATE" != absent ]; then
   t install.engine_present "$("$RN" --version 9>&-)"
 else
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT

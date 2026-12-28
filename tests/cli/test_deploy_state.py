@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import messages
 from render_prompt import ROOT
 from tests.cli.install_support import BASE_PYTHON, fake_python, run_locked
 
@@ -50,7 +51,7 @@ class DeployState(unittest.TestCase):
 
     def test_every_writer_stops_on_an_unreadable_record_and_leaves_it(self):
         writers = (("mark", "cloud", "pending"), ("set-grok-name", "Main"), ("txn-start", "--lang", "en", "--need",
-                   "prompt", "--was", "1", "--commit", "a" * 40), ("txn-set", "stage", "relay_stopped"),
+                   "prompt", "--participants", "[]", "--commit", "a" * 40), ("txn-set", "stage", "relay_stopped"),
                    ("txn-clear",), ("set-engine", "0.12.17"),
                    ("request-new", "--tag", "v1.0.0", "--commit", "a" * 40, "--mode", "line"),
                    ("request-check", "--tag", "v1.0.0", "--commit", "a" * 40))
@@ -123,7 +124,8 @@ class DeployState(unittest.TestCase):
         self.assertEqual(self.state("txn-participants").stdout,
                          "bot\tcom.local.agent-relay\t/p 1\t1\nluna\tcom.local.agent-relay.luna\t/p2\t0\n")
         self.assertEqual(self.state("txn-clear").returncode, 0)
-        self.assertEqual(self.state(*start, "--was", "0").returncode, 0)
+        self.write({"schema": 1, "relay_name": "bot", "bots": {"luna": {"stage": "relay", "added_ms": 1}},
+                    "txn": self.txn(relay_was_loaded=False)})
         self.assertEqual(self.state("txn-participants").stdout, f"bot\tcom.local.agent-relay\t{plist}\t0\n")
         etxn = self.home / ".local/lib/agent-mesh/engine-upgrade.json"
         base = {"stage": "replaced", "bin": "/b", "home": "/h", "backup": "/k"}
@@ -225,6 +227,47 @@ class DeployState(unittest.TestCase):
         r = self.state("request-new", "--tag", "v1.0.0", "--commit", "a" * 40, "--mode", "line",
                        "--address", "demo/luna")
         self.assertEqual(json.loads(self.path.read_text())["request"]["address"], "demo/luna")
+
+    def test_removed_options_are_rejected_by_the_command_line(self):
+        self.write({"schema": 1, "relay_name": "bot"})
+        before = self.path.read_bytes()
+        for args in (("txn-start", "--lang", "en", "--need", "prompt", "--was", "1", "--commit", "a" * 40),
+                     ("request-new", "--tag", "v1.0.0", "--commit", "a" * 40, "--mode", "block"),
+                     ("pinned",)):
+            with self.subTest(args=args):
+                r = self.state(*args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn("unrecognized arguments" if args[0] == "txn-start" else "invalid choice", r.stderr)
+                self.assertEqual(self.path.read_bytes(), before)
+
+    def test_an_old_block_request_is_still_read_and_its_reply_reused(self):
+        import sqlite3
+        self.legacy_env()
+        req = "3" * 16
+        target = {field: self.state("digest", field).stdout.strip() for field in ("cloud", "cloud_setup", "cloud_engine")}
+        self.write({"schema": 1, "relay_name": "bot", "request": {
+            "req": req, "tag": "v1.0.0", "commit": "a" * 40, "mode": "block", "sent_ms": 5, "target": target}})
+        db_path = self.home / ".reason/network/network.db"
+        db_path.parent.mkdir(parents=True)
+        db = sqlite3.connect(db_path)
+        db.execute("CREATE TABLE messages (id TEXT, sender TEXT, recipient TEXT, body TEXT, sent_at INTEGER)")
+        db.execute("INSERT INTO messages VALUES ('a', 'demo/bot', 'demo/terminal', ?, 10)",
+                   (f"agent-mesh-result request {req}\nSTOP: x",))
+        db.commit()
+        db.close()
+        r = self.state("request-check", "--tag", "v1.0.0", "--commit", "a" * 40)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("STOP: x", r.stdout)
+
+    def test_an_added_bot_without_a_team_name_names_the_roster_bot(self):
+        self.legacy_env()
+        self.added_env("luna")
+        env = self.home / ".config/agent-relay-bots/luna/env"
+        env.write_text(env.read_text().replace("PERSON=demo\n", ""))
+        self.write({"schema": 1, "bots": {"luna": {"stage": "relay", "added_ms": 1, "team_hash": "1" * 16, "name": "luna2"}}})
+        r = self.state("show-prompt", "--relay-name", "luna2")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(messages.t("state.bot_no_team", "luna", str(env)), r.stderr)
 
     def test_the_first_bot_name_does_not_fall_back_to_bot_once_it_is_gone(self):
         self.assertEqual(self.state("show-prompt").returncode, 0)

@@ -17,7 +17,7 @@ ENGINE_STEP = 'bash "$A/box/rn-cloud-setup.sh" --upgrade-engine </dev/null'
 SEND_ENGINE = FAKE_ENGINE + r'''elif args[:1] == ["send"]:
     with open(os.environ["FAKE_SENT"], "a") as fh:
         fh.write(json.dumps({"to": args[1], "envelope": sys.stdin.read()}) + "\n")
-    print("→ queued")
+    print(os.environ.get("FAKE_SEND_OUT", "→ queued"))
 '''
 INSTALL = list(CLOUD_FILES) + [UPDATE, "box/rn-cloud-uninstall.sh", ".gitignore"]
 
@@ -525,6 +525,20 @@ class Delivery(CloudClone):
         self.assertEqual(last_line(self.request(mid).stdout), f"agent-mesh-request DONE {mid}")
         self.assertEqual(len(self.sent()), 2)
         self.assertEqual((self.box / "lang").read_text(), "zh-CN\n")
+
+    def test_an_unconfirmed_engine_output_is_not_a_handed_over_reply_and_is_sent_again_with_the_same_nonce(self):
+        mid = self.message(f"agent-mesh stub {R}")
+        self.fetch(mid)
+        p = self.request(mid, env={"FAKE_SEND_OUT": "queued"})
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn(f"STOP: the reply to {mid} was not handed to the Mac", p.stdout)
+        self.assertEqual(self.record()["replied"], [])
+        self.assertEqual(len(self.sent()), 1)
+        p = self.request(mid)
+        self.assertEqual(last_line(p.stdout), f"agent-mesh-request DONE {mid}", p.stdout + p.stderr)
+        self.assertEqual(len(self.sent()), 2)
+        self.assertEqual(len(set(self.nonces())), 1)
+        self.assertEqual(self.record()["replied"], [mid])
 
     def test_a_sent_reply_whose_done_mark_fails_is_not_sent_again(self):
         py = self.d / "tools" / "python3"

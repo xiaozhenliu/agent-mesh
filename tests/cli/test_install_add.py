@@ -279,9 +279,10 @@ class AddPreconditions(AddSupport, unittest.TestCase):
             env.write_text(base_env)
             (lib / "engine-upgrade.json").unlink(missing_ok=True)
             self.legacy_plist().write_bytes(plist)
-        result = self.state_cmd("txn-start", "--lang", "en", "--need", "cloud", "--was", "1", "--commit", "a" * 40,
-                                root=repo)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        data = self.record()
+        data["txn"] = {"stage": "stopping", "relay_was_loaded": True, "need": ["cloud"], "lang": "en",
+                       "commit": "a" * 40, "target": {}}
+        self.write_record(data)
         result = self.run_add(repo)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(m("install.add_update_first"), result.stderr)

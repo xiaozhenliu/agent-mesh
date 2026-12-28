@@ -5,6 +5,7 @@ import unittest
 
 from render_prompt import ROOT
 from tests.cli.install_support import (
+    CLOUD_ENGINE,
     InstallHarness,
     TEAM_ID,
     OTHER_TEAM_ID,
@@ -13,6 +14,17 @@ from tests.cli.install_support import (
 
 
 class CloudSetup(InstallHarness, unittest.TestCase):
+    def test_cloud_setup_keeps_a_verified_newer_engine(self):
+        self.cloud_box()
+        engine = self.tool("reason-network", CLOUD_ENGINE, self.box / "bin/engine/reason-network")
+        self.pin_builds({"0.13.0": engine.read_bytes()})
+        self.env["MOCK_CLOUD_VERSION"] = "0.13.0"
+        result = self.setup(invite(), "demo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("WARN  Reason Network 0.13.0 is newer than", result.stderr)
+        self.assertIn("rn join", self.calls())
+        self.assertNotIn("curl", self.calls())
+
     def test_cloud_setup_writes_the_relay_name_then_the_team_name(self):
         self.cloud_box()
         result = self.setup(invite(), "demo")

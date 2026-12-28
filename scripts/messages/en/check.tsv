@@ -20,10 +20,12 @@ check.relay_unknown	relay reachability unknown
 check.relay_unknown_why	%s; %s
 check.targets_failed	relay_targets.py failed
 check.engine_same	reason-network %s (the version this release pins)
+check.engine_newer	Reason Network %s is newer than %s
+check.engine_newer_hint	Compatibility is unverified. You can keep using the installed engine.
 check.engine_older	reason-network %s is older than %s, the version this release pins
 check.engine_older_fix	run ./update.sh: it upgrades the engine with a backup and rolls back on failure (UPGRADE.md)
-check.engine_other	reason-network %s is not supported by this release (it pins %s)
-check.engine_other_fix	agent-mesh never downgrades the engine; use the agent-mesh release made for this engine version, or reinstall %s
+check.engine_other	unrecognised reason-network version (%s)
+check.engine_other_fix	check the output of ~/.local/bin/reason-network --version (expected a version like %s)
 check.unknown_version	of an unknown version
 check.upgrade_unfinished	an engine upgrade did not finish
 check.upgrade_unfinished_fix	run ./update.sh in a terminal: it rolls the switch back first (backup: %s)
