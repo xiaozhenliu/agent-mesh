@@ -51,7 +51,7 @@ install.webhook_run_later	[LOCAL] User: run   %s   in this repository on your Ma
 install.ask_url	Webhook URL: 
 install.ask_key	Webhook key (not echoed): 
 install.url_https	the Webhook URL must start with https:// (the key travels in a request header)
-install.both_required	both values are required
+install.key_short	the Webhook key must be at least 8 characters long
 install.release_failed	%s. The cloud setup prompt was not printed; once this checkout matches the published release, run ./install.sh --cloud-prompt
 install.cloud_intro	[GROK-UI] User: send this to Grok Bot as one message. The Bot executes it on [BOT-CLOUD], its cloud computer. The first line is the invite, valid 24 hours while [LOCAL], your Mac, is online:
 install.copy_key	[GROK-UI] User: approve CopyToBox from [LOCAL] %s to [BOT-CLOUD] /workspace/agent-mesh/box/outbound.key. Afterwards the installing agent runs ./check.sh on [LOCAL].

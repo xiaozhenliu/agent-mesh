@@ -26,7 +26,7 @@ else
   done
 fi
 [ -n "$PERSON" ] || { echo "usage: $0 [--plugin-only] [<team-name>]"; exit 2; }
-[[ "$PERSON" =~ ^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$ ]] || { t dsh.bad_person; exit 2; }
+[[ "$PERSON" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && ${#PERSON} -le 40 ]] || { t dsh.bad_person; exit 2; }
 current_person="$(sed -n 's/^person = "\(.*\)"/\1/p' "$HOME/.reason/network/config.toml" 2>/dev/null | head -n 1)"
 [ "$PERSON" = "$current_person" ] || { t dsh.person_mismatch "$current_person"; exit 1; }
 [ -x "$APP_NODE" ] || { t dsh.no_app; exit 1; }

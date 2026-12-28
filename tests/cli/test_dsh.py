@@ -7,6 +7,12 @@ from tests.cli.install_support import (
 
 
 class Dsh(InstallHarness, unittest.TestCase):
+    def test_team_name_matches_the_installer(self):
+        self.engine()
+        for name, code in (("a--b", 2), ("a" * 41, 2), ("a-" + "b" * 38, 1)):
+            result = self.run_script("dsh/mac-install.sh", name)
+            self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+
     def test_dsh_user_app_location_and_reinstall(self):
         self.engine()
         app = self.home / "Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness"

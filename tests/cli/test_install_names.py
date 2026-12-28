@@ -18,6 +18,20 @@ from tests.cli.test_install_add import m
 
 
 class InstallNames(InstallHarness, unittest.TestCase):
+    def test_webhook_key_minimum_length(self):
+        self.configured("alpha")
+        original = self.env_file().read_bytes()
+        for key in ("12345", "1234567", "12345678"):
+            result = self.run_staged(ROOT, "--webhook", steps=[("Webhook URL:", "https://example.invalid/new"),
+                                                              ("(not echoed): ", key)])
+            if len(key) < 8:
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("at least 8 characters", result.stderr)
+                self.assertEqual(self.env_file().read_bytes(), original)
+            else:
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"WEBHOOK_KEY={key}\n", self.env_file().read_text())
+
     def test_fresh_install_runs_the_relay_on_a_picked_python_not_on_the_callers(self):
         self.fresh()
         venv = self.base / "venv"

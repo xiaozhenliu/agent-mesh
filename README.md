@@ -8,14 +8,14 @@
 
 Connect live **Claude Code**, **Codex**, **pi**, and **DeepSeek Harness (dsh)** sessions on your local computer with a cloud **Grok Bot** in one private [Reason Network](https://github.com/reason-machines/reason-network) team — either side can start a multi-turn conversation and every reply wakes the other, with **no public IP, dedicated server, port forwarding, Reason account, Docker, or Node required**.
 
-[![Version](https://img.shields.io/badge/version-v0.11.4-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.11.5-blue.svg)](CHANGELOG.md)
 [![Reason Network](https://img.shields.io/badge/Reason%20Network-v0.12.17-6f42c1.svg)](https://github.com/reason-machines/reason-network)
 [![Local](https://img.shields.io/badge/local-macOS%20%7C%20Debian%20verified-007ec6.svg)](#prerequisites)
 [![Bot Cloud](https://img.shields.io/badge/bot%20cloud-Linux%20x86__64%20%7C%20ARM64-2ea44f.svg)](#prerequisites)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776ab.svg)](#prerequisites)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-Release **v0.11.4** · [Changelog](CHANGELOG.md) · [Version file](VERSION) · Offline query: `./install.sh --version` (Reason Network has a separate version)
+Release **v0.11.5** · [Changelog](CHANGELOG.md) · [Version file](VERSION) · Offline query: `./install.sh --version` (Reason Network has a separate version)
 
 **[Install](#install) · [Verify](#verify) · [Architecture](#architecture-overview) · [How It Works](#how-it-works) · [Multi-Bot](#several-grok-bots) · [Security](#security-and-privacy) · [Troubleshooting](#troubleshooting) · [Terms](#terms)**
 
@@ -156,7 +156,7 @@ cd ~/agent-mesh
 
 1. **`[LOCAL]` Engine & team** — Reuses an installed Reason Network `v0.12.17` or newer, or downloads `v0.12.17` and verifies its SHA-256 checksum. It creates your private team, and disables auto-update and LAN broadcasts.
 2. **`[LOCAL]` Agent wiring** — Shows `reason-network setup --dry-run` and **waits for confirmation** before wiring local coding agents.
-3. **`[LOCAL]` + `[GROK-UI]` Routine & relay** — Generates the signing key and prints the routine prompt: by default, the fixed short [routine stub](UPGRADE.md#routine-stub) that loads rules from `[BOT-CLOUD]` on every run. **In `[GROK-UI]`**, create a webhook-triggered routine and paste that prompt, then paste its Webhook URL and key into the `[LOCAL]` terminal. The installer writes local configuration and installs the relay as a macOS login service.
+3. **`[LOCAL]` + `[GROK-UI]` Routine & relay** — Generates the signing key and prints the routine prompt: by default, the fixed short [routine stub](UPGRADE.md#routine-stub) that loads rules from `[BOT-CLOUD]` on every run. **In `[GROK-UI]`**, create a webhook-triggered routine and paste that prompt, then paste its Webhook URL and key (at least 8 characters) into the `[LOCAL]` terminal. The installer writes local configuration and installs the relay as a macOS login service.
 4. **`[LOCAL]` + `[GROK-UI]` + `[BOT-CLOUD]` Cloud join & key copy** — Prints a team invite and cloud setup prompt. **In `[GROK-UI]`**, send both to Grok Bot. **On `[BOT-CLOUD]`**, the Bot checks the release commit and cloud-script checksums, clones the release, installs the engine, joins the team, and uses CopyToBox to copy the signing key from `[LOCAL]` to `[BOT-CLOUD]`. **Approve CopyToBox in `[GROK-UI]`.**
 
 Reopen any Claude Code and Codex sessions that were already running. Codex asks once on first launch — choose **“Trust all and continue”**.
@@ -265,7 +265,7 @@ Ensure the existing installation is complete and up to date first: every Bot has
 
 1. **Name & plan** — Prompts for the Bot's name in Grok and proposes an ASCII address name (or the first free `bot-2`, `bot-3`, … for names without Latin letters/digits). Pass `--grok-name '<its name in Grok>' --relay-name <name>` to skip the name prompts (`--name` is optional and must match the existing team). Does not re-wire agents, re-download the engine, or regenerate the key.
 2. **Uniqueness check & confirmation** — Verifies `<name>`, `<name>-cloud`, and `<name>-inbox` are not listed in the team (online or offline on any machine), were never used on this Mac, and belong to no current or former sibling Bot (names from uninstalled Bots or earlier setups can be reclaimed after checking evidence — see [Which names a Bot can take](#which-names-a-bot-can-take)). Prints `Add Bot <team-name>/<name> (called “…” in Grok); <the other Bots> stay as they are.` for terminal confirmation (`--add-bot` never accepts `--yes`; outside a terminal it prints the plan and exits without changes).
-3. **`[GROK-UI]` Routine setup** — Create a webhook-triggered routine for the new Bot, paste the printed routine prompt, and enter its Webhook URL and key on `[LOCAL]`. This Bot's routine stub passes the Bot name, team, and team hash in its first command, loading rules that prefix every `rn-cloud.sh` call with `RN_BOT=<name>` and store thread notes under `bots/<name>/threads/` (with `--full-prompt`, the prompt includes an extra [step 0](prompts/cloud-add-bot.md) instead).
+3. **`[GROK-UI]` Routine setup** — Create a webhook-triggered routine for the new Bot, paste the printed routine prompt, and enter its Webhook URL and key (at least 8 characters) on `[LOCAL]`. This Bot's routine stub passes the Bot name, team, and team hash in its first command, loading rules that prefix every `rn-cloud.sh` call with `RN_BOT=<name>` and store thread notes under `bots/<name>/threads/` (with `--full-prompt`, the prompt includes an extra [step 0](prompts/cloud-add-bot.md) instead).
 4. **Automatic cloud registration** — Wakes the new Bot via webhook; `box/rn-cloud-add-bot.sh` verifies the shared cloud computer and registers both sessions without CopyToBox or a new invite. Once both sessions appear in the team, the installer starts the Bot's relay, sends `agent-mesh add-bot <name> <req>`, and waits for confirmation (up to 10 minutes per wait).
 
 If a wait times out, the Bot stays **pending** (its relay does not start until the cloud sessions appear). Later, `./update.sh` checks for the reply automatically; `./install.sh --relay-name <name> --wake-bot` re-wakes the Bot to continue, or `./install.sh --add-bot --relay-name <name>` resumes setup. No other Bot can be added while one addition is unfinished — finish it or remove it with `--level bot`.

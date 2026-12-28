@@ -4,6 +4,16 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.11.5 — 2026-12-28
+
+本版修复了三个安装问题（#79、#83、#85）。运行 `agent-mesh update` 升级，无需重贴 routine 提示词。
+
+### 修复
+
+- 安装器会拒绝少于 8 个字符的 Webhook 密钥，并保留原有密钥（#79）。
+- 如果无法读取 Bot 的部署记录，`--add-bot` 和 `--wake-bot` 会停止操作，不发送唤醒通知或注册请求（#83）。
+- DeepSeek Harness 安装器会拒绝含连续连字符的团队名，例如 `a--b`（#85）。
+
 ## v0.11.4 — 2026-12-27
 
 本机 Reason Network 版本较新时，安装器会提示警告并保留现有版本。本版还修复了云端 Bot 对回信失败的处理（#74、#75）。运行 `agent-mesh update` 更新本机和云端，无需重贴 routine 提示词。

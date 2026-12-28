@@ -540,15 +540,15 @@ webhook_step() {
     read -r -p "$(tq install.ask_url)" url
     read -r -s -p "$(tq install.ask_key)" key; echo
     [[ "$url" == https://* ]] || die "$(tq install.url_https)"
-    [ -n "$key" ] || die "$(tq install.both_required)"
+    printf 'WEBHOOK_URL=%s\nWEBHOOK_KEY=%s\n' "$url" "$key" | relay_names webhook /dev/stdin \
+      || die "$(tq install.key_short)"
     write_env "$url" "$key"
   fi
   chmod 600 "$ENV_FILE"
   deploy_state entry --checkout "$HERE" --lang "$DOC_LANG" || t install.record_failed "$LIB_DIR/deployed.json"
   [ "${1:-}" != nostart ] || return 0
-  local stage=relay
-  if [ "$BOT_KIND" = added ]; then stage="$(bot_field stage)" || exit 1; fi
-  if [ "$stage" != relay ]; then
+  if [ "$BOT_KIND" = added ]; then read_added_bot; fi
+  if [ "$BOT_KIND" = added ] && [ "$ADD_STAGE" != relay ]; then
     t install.add_continue "$RELAY_NAME" "./install.sh --add-bot --relay-name $RELAY_NAME --lang $DOC_LANG"
     return 0
   fi
@@ -775,13 +775,18 @@ cohort_all() {
   fi
 }
 
-bot_field() {
+read_added_bot() {
   local out k v
+  ADD_STAGE=""; ADD_CLOUD=""; ADD_REQ=""
   out="$(deploy_state bot-get --relay-name "$RELAY_NAME" 2>&1)" || die "$out"
   while read -r k v; do
-    if [ "$k" = "$1" ]; then printf '%s' "$v"; return 0; fi
+    case "$k" in
+      stage) ADD_STAGE="$v" ;;
+      cloud) ADD_CLOUD="$v" ;;
+      req) ADD_REQ="$v" ;;
+    esac
   done <<< "$out"
-  die "$out"
+  [ -n "$ADD_STAGE" ] && [ -n "$ADD_CLOUD" ] && [ -n "$ADD_REQ" ] || die "$out"
 }
 
 add_cmd() { printf '%s' "./install.sh --add-bot --relay-name $RELAY_NAME --lang $DOC_LANG"; }
@@ -982,9 +987,9 @@ start_added() {
 confirm_add() {
   local rc out="" req limit="${AGENT_MESH_ADD_REPLY_WAIT:-600}" to
   to="$(current_person)/$ADDRESS"
-  if [ "$(bot_field cloud)" != confirmed ]; then
+  if [ "$ADD_CLOUD" != confirmed ]; then
     rc=3
-    if [ "$(bot_field req)" != - ]; then
+    if [ "$ADD_REQ" != - ]; then
       rc=0; out="$(deploy_state add-reply --relay-name "$RELAY_NAME" --lang "$DOC_LANG")" || rc=$?
       if [ "$rc" = 1 ]; then printf '%s\n' "$out"; out=""; rc=3; fi
     fi
@@ -1010,12 +1015,12 @@ confirm_add() {
 }
 
 add_continue() {
-  local stage rc
+  local rc
   mkdir -p "$CONF_DIR" && chmod 700 "$CONF_DIR"
   [ -f "$ENV_FILE" ] || put_env "" "" ""
   have_webhook || webhook_step nostart
-  stage="$(bot_field stage)" || exit 1
-  if [ "$stage" != relay ]; then
+  read_added_bot
+  if [ "$ADD_STAGE" != relay ]; then
     rc=0; cloud_ready || rc=$?
     if [ "$rc" != 0 ]; then
       wake_bot
@@ -1034,20 +1039,20 @@ add_continue() {
 }
 
 wake_mode() {
-  local stage rc
+  local rc
   [ -x "$RN" ] || die "$(tq install.no_engine)"
   [ -n "$(current_person)" ] && [ -s "$KEY_FILE" ] || die "$(tq install.need_team_key)"
   have_webhook || die "$(tq install.add_finish_first "$RELAY_NAME" "$(add_cmd)")"
+  read_added_bot
   wake_bot
-  stage="$(bot_field stage)" || exit 1
-  if [ "$stage" != relay ]; then
+  if [ "$ADD_STAGE" != relay ]; then
     rc=0; cloud_ready || rc=$?
     if [ "$rc" != 0 ]; then
       t install.wake_not_yet "$(current_person)/$ADDRESS" "$(wake_cmd)"
       exit 3
     fi
     start_added
-  elif [ "$(bot_field cloud)" = confirmed ]; then
+  elif [ "$ADD_CLOUD" = confirmed ]; then
     return 0
   elif ! relay_loaded; then
     chmod 600 "$ENV_FILE"

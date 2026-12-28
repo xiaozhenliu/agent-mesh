@@ -8,14 +8,14 @@
 
 把你本地电脑上正在运行的 **Claude Code**、**Codex**、**pi**、**DeepSeek Harness (dsh)** 会话与云端 **Grok Bot** 连进同一个 [Reason Network](https://github.com/reason-machines/reason-network) 私有团队——双方随时发起多轮对话，谁回了信都会把对方叫醒，**无需公网 IP、自建服务器、端口映射、Reason 账号、Docker 或 Node**。
 
-[![Version](https://img.shields.io/badge/version-v0.11.4-blue.svg)](CHANGELOG.zh-CN.md)
+[![Version](https://img.shields.io/badge/version-v0.11.5-blue.svg)](CHANGELOG.zh-CN.md)
 [![Reason Network](https://img.shields.io/badge/Reason%20Network-v0.12.17-6f42c1.svg)](https://github.com/reason-machines/reason-network)
 [![Local](https://img.shields.io/badge/local-macOS%20%7C%20Debian%20verified-007ec6.svg)](#准备)
 [![Bot Cloud](https://img.shields.io/badge/bot%20cloud-Linux%20x86__64%20%7C%20ARM64-2ea44f.svg)](#准备)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776ab.svg)](#准备)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-当前版本 **v0.11.4** · [更新日志](CHANGELOG.zh-CN.md) · [版本文件](VERSION) · 离线查询：`./install.sh --version`（Reason Network 使用独立版本号）
+当前版本 **v0.11.5** · [更新日志](CHANGELOG.zh-CN.md) · [版本文件](VERSION) · 离线查询：`./install.sh --version`（Reason Network 使用独立版本号）
 
 **[安装](#安装) · [验证](#验证) · [架构概览](#架构概览) · [怎么工作](#怎么工作) · [多个 Bot](#多个-grok-bot) · [安全与隐私](#安全与隐私) · [常见问题](#常见问题) · [术语](#术语)**
 
@@ -156,7 +156,7 @@ cd ~/agent-mesh
 
 1. **`[LOCAL]` 安装引擎与建团队** — 复用已安装的 Reason Network `v0.12.17` 或更高版本。尚未安装时下载 `v0.12.17` 并校验 SHA-256。随后创建只有你一人的私有团队，并关闭自动更新与局域网广播。
 2. **`[LOCAL]` 接入本地 agent** — 展示 `reason-network setup --dry-run` 计划，**等你确认后**再把本机 coding agent 接入团队。
-3. **`[LOCAL]` + `[GROK-UI]` 配置 routine 与本地 relay** — 生成签名密钥并打印 routine 提示词：默认为简短固定的 [routine 桩](UPGRADE.zh-CN.md#routine-桩)，每次运行时从 `[BOT-CLOUD]` 动态加载规则。**用户在 `[GROK-UI]` 新建一个由 webhook 触发的 routine 并粘贴提示词**，再把界面给出的 Webhook URL 和 key 贴回 `[LOCAL]` 终端。安装器随即写入本地配置，并将 relay 注册为 macOS 登录自启服务。
+3. **`[LOCAL]` + `[GROK-UI]` 配置 routine 与本地 relay** — 生成签名密钥并打印 routine 提示词：默认为简短固定的 [routine 桩](UPGRADE.zh-CN.md#routine-桩)，每次运行时从 `[BOT-CLOUD]` 动态加载规则。**用户在 `[GROK-UI]` 新建一个由 webhook 触发的 routine 并粘贴提示词**，再把界面给出的 Webhook URL 和 key（至少 8 个字符）贴回 `[LOCAL]` 终端。安装器随即写入本地配置，并将 relay 注册为 macOS 登录自启服务。
 4. **`[LOCAL]` + `[GROK-UI]` + `[BOT-CLOUD]` 云端入队与密钥复制** — 打印团队邀请链接和云端提示词。**用户在 `[GROK-UI]` 把这两段一并发给 Grok Bot**。**在 `[BOT-CLOUD]` 上**，Bot 核对发布提交号与云端脚本校验值后克隆该发布版、安装引擎、加入团队，再用 CopyToBox 把签名密钥从 `[LOCAL]` 复制到 `[BOT-CLOUD]`；**用户在 `[GROK-UI]` 批准这次复制**。
 
 最后，关掉并重开安装前已打开的 Claude Code 和 Codex 会话。Codex 首次启动会弹出确认，选择 **“Trust all and continue”**。
@@ -265,7 +265,7 @@ sequenceDiagram
 
 1. **命名与生成计划** — 询问新 Bot 在 Grok 里的名字并据此给出 ASCII 地址建议（名字不含拉丁字母和数字时，建议第一个空闲的 `bot-2`、`bot-3`……）。也可传入 `--grok-name '<它在 Grok 里的名字>' --relay-name <name>` 一步给全（无需 `--name`，若传则必须与现有团队一致）。此流程不重新接入 agent、不重下引擎，也不重新生成密钥。
 2. **唯一性核查与确认** — 核对 `<name>`、`<name>-cloud`、`<name>-inbox` 均不在团队名单中（无论任何机器、在线或离线）、未在本机用过，且不属于其他兄弟 Bot 的当前名或曾用名（已卸载 Bot 或早先部署留下的名字在核对证据后可收回，见 [Bot 能用哪些名字](#bot-能用哪些名字)）。随后打印计划 `添加 Bot <team-name>/<name>（在 Grok 里叫「…」）；<其他 Bot> 保持不变。` 请你在终端确认（`--add-bot` 绝不接受 `--yes`；非交互终端下仅打印计划并退出，不做任何改动）。
-3. **`[GROK-UI]` 配置新 routine** — 为新 Bot 创建 webhook 触发的 routine，粘贴安装器打印的 routine 提示词，再将 Webhook URL 和 key 贴回 `[LOCAL]` 终端。该 Bot 的 routine 桩在首条命令里写明 Bot 名、团队名和团队哈希，加载出的规则会给每条 `rn-cloud.sh` 命令加上 `RN_BOT=<name>` 前缀，并将 thread 笔记存入 `bots/<name>/threads/`（使用 `--full-prompt` 时改为附带[第 0 步](prompts/cloud-add-bot.zh-CN.md)）。
+3. **`[GROK-UI]` 配置新 routine** — 为新 Bot 创建 webhook 触发的 routine，粘贴安装器打印的 routine 提示词，再将 Webhook URL 和 key（至少 8 个字符）贴回 `[LOCAL]` 终端。该 Bot 的 routine 桩在首条命令里写明 Bot 名、团队名和团队哈希，加载出的规则会给每条 `rn-cloud.sh` 命令加上 `RN_BOT=<name>` 前缀，并将 thread 笔记存入 `bots/<name>/threads/`（使用 `--full-prompt` 时改为附带[第 0 步](prompts/cloud-add-bot.zh-CN.md)）。
 4. **云端自动登记** — 安装器通过新 webhook 叫醒新 Bot；桩的首条命令先调用 `box/rn-cloud-add-bot.sh` 核对共用云电脑并登记该 Bot 的两个云端会话，无需 CopyToBox 或新邀请链接。待两个会话出现在团队中后，安装器才启动该 Bot 的 relay，发送 `agent-mesh add-bot <name> <req>` 并等待确认回信（每步最多等待 10 分钟）。
 
 若等待超时，新 Bot 保持 **pending** 状态（云端会话出现前其 relay 不会启动）。之后运行 `./update.sh` 会自动检查回信；运行 `./install.sh --relay-name <name> --wake-bot` 可重新叫醒 Bot 并从断点继续，或运行 `./install.sh --add-bot --relay-name <name>` 续接添加流程。存在未完成的添加时不能再添加其他 Bot——请先完成它，或用 `--level bot` 将其卸载。

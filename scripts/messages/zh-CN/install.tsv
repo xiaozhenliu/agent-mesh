@@ -51,7 +51,7 @@ install.webhook_run_later	[LOCAL] 用户：在你 Mac 上的这个仓库里运�
 install.ask_url	Webhook URL：
 install.ask_key	Webhook 密钥（输入时不显示）：
 install.url_https	Webhook URL 必须以 https:// 开头（密钥放在请求头里传输）
-install.both_required	两个值都必须填写
+install.key_short	Webhook 密钥至少需要 8 个字符
 install.release_failed	%s。没有打印云端设置提示词；等这个 checkout 与已发布的版本一致后，再运行 ./install.sh --cloud-prompt
 install.cloud_intro	[GROK-UI] 用户：把下面的内容作为一条消息发给 Grok Bot。Bot 会在 [BOT-CLOUD]（它的云电脑）上执行。第一行是邀请，在 [LOCAL]（你的 Mac）在线时 24 小时内有效：
 install.copy_key	[GROK-UI] 用户：批准 CopyToBox，把 [LOCAL] %s 复制到 [BOT-CLOUD] /workspace/agent-mesh/box/outbound.key。之后由负责安装的 agent 在 [LOCAL] 上运行 ./check.sh。

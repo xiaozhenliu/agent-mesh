@@ -4,6 +4,16 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.11.5 — 2026-12-28
+
+This release fixes three installation issues (#79, #83, #85). Run `agent-mesh update` to upgrade. You do not need to paste the routine prompt again.
+
+### Fixed
+
+- The installer rejects Webhook keys shorter than 8 characters and keeps the previous key (#79).
+- If the installer cannot read the Bot’s deployment record, `--add-bot` and `--wake-bot` stop before sending a wake notice or registration request (#83).
+- The DeepSeek Harness installer rejects team names with consecutive hyphens, such as `a--b` (#85).
+
 ## v0.11.4 — 2026-12-27
 
 A newer local Reason Network now triggers a warning and stays installed. This release also fixes how the cloud Bot handles failed replies (#74, #75). Run `agent-mesh update` to update both computers. No need to paste the routine prompt again.

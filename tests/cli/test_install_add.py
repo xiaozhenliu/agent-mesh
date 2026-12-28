@@ -53,6 +53,26 @@ class AddSupport(InstallHarness):
 
 
 class AddBotFlow(AddSupport, unittest.TestCase):
+    def test_record_read_failure_stops_before_wake_or_send(self):
+        repo = self.two_ready()
+        self.registers_on_wake("beta")
+        self.bot_confirms("beta", team_hash="0" * 16)
+        added = self.add(repo)
+        self.assertIn(m("install.add_reply_bad", "./install.sh --relay-name beta --wake-bot --lang en"), added.stdout + added.stderr)
+        before = self.posts(), self.sent()
+        state = repo / "scripts/deploy_state.py"
+        source = state.read_text()
+        for field in ("cloud", "req", None):
+            if field:
+                state.write_text(source.replace(f'print(f"{field} ', 'print(f"missing '))
+            else:
+                state.write_text(source.replace("def cmd_bot_get(args):", 'def cmd_bot_get(args):\n    raise ValueError("missing record")'))
+            for mode in ("--add-bot", "--wake-bot"):
+                result = self.run_script("install.sh", mode, "--relay-name", "beta", root=repo)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("missing ", result.stderr)
+                self.assertEqual((self.posts(), self.sent()), before)
+
     def test_add_registers_on_the_cloud_starts_its_relay_and_confirms(self):
         repo = self.two_ready()
         relay = self.home / ".local/lib/agent-mesh/agent_relay.py"
