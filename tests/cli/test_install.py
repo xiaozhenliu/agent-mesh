@@ -204,6 +204,11 @@ class Install(InstallHarness, unittest.TestCase):
             self.assertIn("could not download Reason Network v0.12.17; nothing was installed", result.stderr)
             self.assertIn(f"reason-network-{target}.tar.gz", self.calls())
             self.assertNotIn(".sha256", self.calls())
+            self.assert_stall_limit()
+            self.assertIn("no connection to GitHub or the download stalled: check the network", result.stderr)
+            self.assertFalse((self.home / ".local/bin/reason-network").exists())
+            self.assertIn("检查网络后再运行一次", self.run_script("install.sh", "--name", "demo", "--relay-name", "nova",
+                                                              "--lang", "zh-CN").stderr)
 
     def test_unsupported_cloud_os_and_cpu_stop_before_writes(self):
         for system, arch, error in (("Darwin", "arm64", "requires Linux"), ("Linux", "riscv64", "unsupported cloud CPU")):

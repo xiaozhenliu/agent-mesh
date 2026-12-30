@@ -25,6 +25,18 @@ class CloudSetup(InstallHarness, unittest.TestCase):
         self.assertIn("rn join", self.calls())
         self.assertNotIn("curl", self.calls())
 
+    def test_a_failed_download_joins_nothing_and_names_the_network(self):
+        self.cloud_box()
+        self.tool("curl", 'echo "curl $*" >> "$CALL_LOG"; exit 28')
+        result = self.setup(invite(), "demo")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("nothing was changed. Usually there is no connection to GitHub or the download stalled: "
+                      "check the network, then run again", result.stderr)
+        self.assert_stall_limit()
+        self.assertNotIn("rn join", self.calls())
+        self.assertFalse((self.box / "bin/engine/reason-network").exists())
+        self.assertFalse((self.box / "person").exists())
+
     def test_cloud_setup_writes_the_relay_name_then_the_team_name(self):
         self.cloud_box()
         result = self.setup(invite(), "demo")

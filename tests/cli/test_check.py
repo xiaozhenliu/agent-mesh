@@ -3,6 +3,7 @@ import os
 import time
 import unittest
 
+from deploy_state import STAGES
 from render_prompt import ROOT
 from tests.cli.install_support import (
     BASE_PYTHON,
@@ -14,6 +15,23 @@ from tests.cli.test_install_add import AddSupport
 
 
 class Check(InstallHarness, unittest.TestCase):
+    def test_an_unfinished_update_is_a_warning_at_every_stage(self):
+        self.configured()
+        record = {"schema": 1, "cloud_engine": {"state": "confirmed", "version": "0.12.17"}}
+        self.write_record(record)
+        before = self.run_script("check.sh")
+        self.assertNotIn("an update has not finished", before.stdout)
+        for stage in STAGES:
+            with self.subTest(stage):
+                self.write_record(dict(record, txn={"stage": stage, "relay_was_loaded": True, "need": ["prompt"],
+                                                    "lang": "en", "commit": "x", "target": {}}))
+                result = self.run_script("check.sh")
+                self.assertIn(f"WARN  an update has not finished; it stopped at '{stage}'\n"
+                              "      -> run ./update.sh in a terminal to continue it from there", result.stdout)
+                self.assertEqual(result.returncode, before.returncode)
+                self.assertIn(f"WARN  有一次更新没有完成，停在 '{stage}'\n      -> 在终端里运行 ./update.sh，从这里继续",
+                              self.run_script("check.sh", "--lang", "zh-CN").stdout)
+
     def test_newer_engine_is_a_warning(self):
         self.configured()
         self.env["MOCK_VERSION"] = "1.0.0"

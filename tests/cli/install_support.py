@@ -436,6 +436,13 @@ exit 0""")
         return (self.home / ".local/lib/agent-mesh/agent_relay.py",
                 self.home / "Library/LaunchAgents/com.local.agent-relay.plist")
 
+    def assert_stall_limit(self):
+        downloads = [l for l in self.calls().splitlines() if l.startswith("curl ") and ".tar.gz" in l]
+        self.assertTrue(downloads)
+        for line in downloads:
+            self.assertIn("--connect-timeout 20 --speed-limit 1024 --speed-time 60 ", line)
+            self.assertNotIn("--max-time", line)
+
     def record(self):
         path = self.home / ".local/lib/agent-mesh/deployed.json"
         return json.loads(path.read_text()) if path.exists() else None

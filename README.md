@@ -8,14 +8,14 @@
 
 Connect live **Claude Code**, **Codex**, **pi**, and **DeepSeek Harness (dsh)** sessions on your local computer with a cloud **Grok Bot** in one private [Reason Network](https://github.com/reason-machines/reason-network) team — either side can start a multi-turn conversation and every reply wakes the other, with **no public IP, dedicated server, port forwarding, Reason account, Docker, or Node required**.
 
-[![Version](https://img.shields.io/badge/version-v0.11.5-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.11.6-blue.svg)](CHANGELOG.md)
 [![Reason Network](https://img.shields.io/badge/Reason%20Network-v0.12.17-6f42c1.svg)](https://github.com/reason-machines/reason-network)
 [![Local](https://img.shields.io/badge/local-macOS%20%7C%20Debian%20verified-007ec6.svg)](#prerequisites)
 [![Bot Cloud](https://img.shields.io/badge/bot%20cloud-Linux%20x86__64%20%7C%20ARM64-2ea44f.svg)](#prerequisites)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776ab.svg)](#prerequisites)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-Release **v0.11.5** · [Changelog](CHANGELOG.md) · [Version file](VERSION) · Offline query: `./install.sh --version` (Reason Network has a separate version)
+Release **v0.11.6** · [Changelog](CHANGELOG.md) · [Version file](VERSION) · Offline query: `./install.sh --version` (Reason Network has a separate version)
 
 **[Install](#install) · [Verify](#verify) · [Architecture](#architecture-overview) · [How It Works](#how-it-works) · [Multi-Bot](#several-grok-bots) · [Security](#security-and-privacy) · [Troubleshooting](#troubleshooting) · [Terms](#terms)**
 
@@ -357,7 +357,7 @@ With several Bots, select one via `--relay-name <current-name>` (`./install.sh -
 | `[LOCAL]` `~/Library/Application Support/agent-relay/fwd-copies/` | Forwarded bodies cached by the relay for re-forwards | Eligible for re-forward for `FWD_COPY_DAYS` (default `7` days); purged at most hourly when new mail passes through (an idle relay retains them) |
 | `[BOT-CLOUD]` `/workspace/agent-mesh/inbox/<id>/full.txt` (added Bot: `bots/<name>/inbox/<id>/full.txt`) | Verified message bodies written by `fetch` | Not deleted automatically |
 | `[BOT-CLOUD]` `/workspace/agent-mesh/threads/*.md` (added Bot: `bots/<name>/threads/*.md`) | Per-turn conversation summaries appended by the routine | Not deleted automatically |
-| `[LOCAL]` `~/Library/Application Support/agent-relay/state.json` | Queued doorbells awaiting webhook delivery (with body preview) | Cleared on webhook `200`; retained while webhook fails (oldest dropped past `MAX_SPOOL`; changing `DOORBELL_PREVIEW_CHARS` affects only future doorbells) |
+| `[LOCAL]` `~/Library/Application Support/agent-relay/state.json` | Queued doorbells awaiting webhook delivery (with body preview) | Cleared on webhook `200`; retained while webhook fails (oldest dropped past `MAX_SPOOL`; changing `DOORBELL_PREVIEW_CHARS` affects only future doorbells). A damaged file is kept beside it as `state.json.bad-<time>` until you delete it or uninstall the relay with its state |
 | Routine webhook | First `200` characters of each body in the doorbell preview | Governed by Grok Bot; set `DOORBELL_PREVIEW_CHARS=0` to disable previews |
 
 Relay logs record only message ids, character lengths, and checksums — never message bodies. Configure `FWD_COPY_DAYS` and `DOORBELL_PREVIEW_CHARS` in `~/.config/agent-relay/env`, then restart the relay with `launchctl kickstart -k "gui/$(id -u)/com.local.agent-relay"` (added Bots use paths in [Several Grok Bots](#several-grok-bots) and service `com.local.agent-relay.<name>`).
@@ -426,6 +426,34 @@ curl -sv -o /dev/null https://aps1-1.relay.n0.iroh.link/ 2>&1 | grep issuer
 ```
 
 Expect a public CA (such as Let's Encrypt) rather than a proxy CA. Because the engine uses multiple relays, whitelisting a single hostname is insufficient. If it still fails without a proxy, check DNS and firewall rules. `./check.sh` reports `SKIP` (`relay reachability unknown`) when a `0.12` engine has not logged a relay yet — allow both domains and re-check later.
+
+</details>
+
+<details>
+<summary><strong>The Reason Network engine cannot be downloaded</strong></summary>
+
+The download stops when there is no connection within 20 seconds, or when it stays below 1 KB/s for 60 seconds; there is no limit on the total time. Nothing was changed: check that GitHub is reachable (VPN or proxy), then run the same command again.
+
+If it keeps failing during the **first install**, download the engine by hand. The `curl` line below resumes where it stopped, so repeat it until it finishes. On a Mac, in the `agent-mesh` folder (use `x86_64-apple-darwin` on Intel):
+
+```bash
+target=aarch64-apple-darwin
+dir=~/rn-engine-download; mkdir -p "$dir"
+curl -fL -C - -o "$dir/$target.tar.gz" "https://github.com/reason-machines/reason-network/releases/download/v0.12.17/reason-network-$target.tar.gz"
+grep "v0.12.17/$target" install.sh
+shasum -a 256 "$dir/$target.tar.gz"
+```
+
+Continue only if the two checksums are the same:
+
+```bash
+tar xzf "$dir/$target.tar.gz" -C "$dir" reason-network
+mkdir -p ~/.local/bin && install -m 755 "$dir/reason-network" ~/.local/bin/reason-network
+```
+
+Then run the same `./install.sh` command as before, with all its options; it uses the engine already in place.
+
+On `[BOT-CLOUD]`, Grok Bot can do the same in `/workspace/agent-mesh` with `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`, `sha256sum`, and the target `box/bin/engine/reason-network` (create `box/bin/engine` first), then run the setup again. Keep the downloaded files outside `/workspace/agent-mesh`: extra files there stop the cloud update. Do not replace an engine that is already installed this way: upgrades need the backup and the daemon restart that `./update.sh` and the cloud update do.
 
 </details>
 
@@ -507,9 +535,9 @@ Provide the **full** invite link (containing `tincan1…`, as printed by `./inst
 </details>
 
 <details>
-<summary><strong><code>check.sh</code> reports an older engine, a daemon running a replaced binary, or an unfinished engine upgrade</strong></summary>
+<summary><strong><code>check.sh</code> reports an older engine, a daemon running a replaced binary, or an unfinished update or engine upgrade</strong></summary>
 
-Run `./update.sh` in a terminal. It upgrades an older engine, offers to restart a daemon still running a pre-upgrade binary, and rolls back any interrupted switch first — see [Reason Network engine](UPGRADE.md#reason-network-engine).
+Run `./update.sh` in a terminal. It continues an update from the stage where it stopped, upgrades an older engine, offers to restart a daemon still running a pre-upgrade binary, and rolls back any interrupted switch first — see [Reason Network engine](UPGRADE.md#reason-network-engine).
 
 </details>
 

@@ -210,6 +210,8 @@ def write_private(path, tmp, text, encoding=None):
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding=encoding) as fh:
         fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
@@ -428,16 +430,34 @@ class Copies:
         return n
 
 
+STATE_TYPES = {"seen": list, "nonces": dict, "wakes": list, "proxies": list, "spool": list, "refwds": dict,
+               "overflow_dropped": int}
+
+
 class State:
     def __init__(self, max_spool=1000, seen_days=8, nonce_keep=86400):
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         os.chmod(STATE_DIR, 0o700)
         self.path = STATE_DIR / "state.json"
+        now, bad = time.time(), None
         try:
             d = json.loads(self.path.read_text())
-        except Exception:
+            if not isinstance(d, dict):
+                raise ValueError("not a JSON object")
+            wrong = [k for k, kind in STATE_TYPES.items() if k in d and not isinstance(d[k], kind)]
+            if wrong:
+                raise ValueError(f"wrong type: {', '.join(wrong)}")
+        except FileNotFoundError:
             d = {}
-        now = time.time()
+        except OSError as error:
+            logging.getLogger("agent-relay").error("state.json could not be read (%s); it is left as it is and the "
+                                                   "relay stops, to try again when it is restarted", error)
+            raise
+        except (ValueError, RecursionError) as error:
+            d, bad = {}, self.path.with_name(f"state.json.bad-{int(now)}")
+            os.replace(self.path, bad)
+            logging.getLogger("agent-relay").error("state.json is damaged (%s): kept as %s, starting with an empty "
+                                                   "state", error, bad)
         self.seen = d.get("seen", [])            # message ids already handled (dedupe); a list, as in earlier versions
         self.seen_t = d.get("seen_t")            # message id -> when it was handled; `seen` is kept by this age
         if not isinstance(self.seen_t, dict):    # first start on this version, or saved by an earlier one
@@ -467,6 +487,10 @@ class State:
         self.seen_days = seen_days
         self.nonce_keep = nonce_keep
         stopped = self.stopped_sends()
+        if bad:
+            self.alert(bad.name, f"the relay's saved state was damaged and it started empty. Doorbells and alerts that "
+                                 f"were waiting are lost, and a resent reply may arrive twice. If a message seems "
+                                 f"missing, ask its sender to resend it. Damaged copy on the Mac: {bad.name}")
         if not isinstance(self.recv_floor, (int, float)):
             self.recv_floor = now
             stopped = True

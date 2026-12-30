@@ -8,14 +8,14 @@
 
 把你本地电脑上正在运行的 **Claude Code**、**Codex**、**pi**、**DeepSeek Harness (dsh)** 会话与云端 **Grok Bot** 连进同一个 [Reason Network](https://github.com/reason-machines/reason-network) 私有团队——双方随时发起多轮对话，谁回了信都会把对方叫醒，**无需公网 IP、自建服务器、端口映射、Reason 账号、Docker 或 Node**。
 
-[![Version](https://img.shields.io/badge/version-v0.11.5-blue.svg)](CHANGELOG.zh-CN.md)
+[![Version](https://img.shields.io/badge/version-v0.11.6-blue.svg)](CHANGELOG.zh-CN.md)
 [![Reason Network](https://img.shields.io/badge/Reason%20Network-v0.12.17-6f42c1.svg)](https://github.com/reason-machines/reason-network)
 [![Local](https://img.shields.io/badge/local-macOS%20%7C%20Debian%20verified-007ec6.svg)](#准备)
 [![Bot Cloud](https://img.shields.io/badge/bot%20cloud-Linux%20x86__64%20%7C%20ARM64-2ea44f.svg)](#准备)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776ab.svg)](#准备)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-当前版本 **v0.11.5** · [更新日志](CHANGELOG.zh-CN.md) · [版本文件](VERSION) · 离线查询：`./install.sh --version`（Reason Network 使用独立版本号）
+当前版本 **v0.11.6** · [更新日志](CHANGELOG.zh-CN.md) · [版本文件](VERSION) · 离线查询：`./install.sh --version`（Reason Network 使用独立版本号）
 
 **[安装](#安装) · [验证](#验证) · [架构概览](#架构概览) · [怎么工作](#怎么工作) · [多个 Bot](#多个-grok-bot) · [安全与隐私](#安全与隐私) · [常见问题](#常见问题) · [术语](#术语)**
 
@@ -357,7 +357,7 @@ agent-mesh rename <新名字>
 | `[LOCAL]` `~/Library/Application Support/agent-relay/fwd-copies/` | relay 为补寄缓存的正文副本 | 超过 `FWD_COPY_DAYS`（默认 `7` 天）不再补寄；后续有新消息经过 relay 时才清理（最多每小时检查一次，relay 空闲时一直保留） |
 | `[BOT-CLOUD]` `/workspace/agent-mesh/inbox/<id>/full.txt`（添加的 Bot：`bots/<name>/inbox/<id>/full.txt`） | `fetch` 校验落盘的完整正文 | 不自动删除 |
 | `[BOT-CLOUD]` `/workspace/agent-mesh/threads/*.md`（添加的 Bot：`bots/<name>/threads/*.md`） | routine 每轮追加的会话摘要（thread 笔记） | 不自动删除 |
-| `[LOCAL]` `~/Library/Application Support/agent-relay/state.json` | 等待送往 webhook 的门铃队列（含正文预览） | webhook 返回 `200` 后移出；持续失败时保留，超出 `MAX_SPOOL` 条才丢弃最旧记录（修改 `DOORBELL_PREVIEW_CHARS` 仅对新门铃生效） |
+| `[LOCAL]` `~/Library/Application Support/agent-relay/state.json` | 等待送往 webhook 的门铃队列（含正文预览） | webhook 返回 `200` 后移出；持续失败时保留，超出 `MAX_SPOOL` 条才丢弃最旧记录（修改 `DOORBELL_PREVIEW_CHARS` 仅对新门铃生效）。文件损坏时，原文件在同一目录保留为 `state.json.bad-<时间>`，直到你手动删除，或卸载时连同 relay 状态一起删除 |
 | routine 的 webhook | 门铃中携带的正文前 `200` 字预览 | 由 Grok Bot 决定保留时长；设 `DOORBELL_PREVIEW_CHARS=0` 可关闭预览 |
 
 relay 日志仅记录消息 id、字符长度和校验码，绝不记录正文。`FWD_COPY_DAYS` 和 `DOORBELL_PREVIEW_CHARS` 均在 `~/.config/agent-relay/env` 中设置，改后运行 `launchctl kickstart -k "gui/$(id -u)/com.local.agent-relay"` 重启生效（添加的 Bot 路径见[多个 Grok Bot](#多个-grok-bot)，服务名为 `com.local.agent-relay.<name>`）。
@@ -426,6 +426,34 @@ curl -sv -o /dev/null https://aps1-1.relay.n0.iroh.link/ 2>&1 | grep issuer
 ```
 
 输出应为公共 CA（如 Let's Encrypt），若仍是代理自签 CA 说明 HTTPS 解密尚未排除。引擎可能连接多台中继，必须按整个域名放行而非只放行单个主机名。关掉代理仍不通时再排查 DNS 与防火墙。若 `./check.sh` 报 `SKIP`（`relay reachability unknown`），表示 `0.12` 引擎尚未在日志中记录中继地址——先把两个域名都放行，稍后再跑一次即可。
+
+</details>
+
+<details>
+<summary><strong>Reason Network 引擎下载不下来</strong></summary>
+
+20 秒内连不上，或连续 60 秒低于 1 KB/s，下载就会停止；下载总时长没有限制。此时什么都没有改动：确认能访问 GitHub（检查 VPN 或代理），再运行一次同样的命令。
+
+如果**首次安装**时一直失败，可以手动下载引擎。下面的 `curl` 会从断开处续传，重复运行直到下完。在 Mac 上的 `agent-mesh` 目录里运行（Intel 用 `x86_64-apple-darwin`）：
+
+```bash
+target=aarch64-apple-darwin
+dir=~/rn-engine-download; mkdir -p "$dir"
+curl -fL -C - -o "$dir/$target.tar.gz" "https://github.com/reason-machines/reason-network/releases/download/v0.12.17/reason-network-$target.tar.gz"
+grep "v0.12.17/$target" install.sh
+shasum -a 256 "$dir/$target.tar.gz"
+```
+
+两个校验值相同才能继续：
+
+```bash
+tar xzf "$dir/$target.tar.gz" -C "$dir" reason-network
+mkdir -p ~/.local/bin && install -m 755 "$dir/reason-network" ~/.local/bin/reason-network
+```
+
+然后重新运行原来的 `./install.sh` 命令，所有参数都要带上；它会直接使用已放好的引擎。
+
+在 `[BOT-CLOUD]` 上，Grok Bot 可以在 `/workspace/agent-mesh` 里做同样的事：换成 `x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl`，用 `sha256sum` 校验，放到 `box/bin/engine/reason-network`（先创建 `box/bin/engine`），再重新运行云端设置。下载的文件要放在 `/workspace/agent-mesh` 之外：那里多出文件会让云端更新停下。不要用这种方法替换已经安装的引擎：升级需要的备份和守护进程重启由 `./update.sh` 和云端更新完成。
 
 </details>
 
@@ -507,9 +535,9 @@ relay 没有拿到 webhook 的 HTTP 响应，通常是请求根本没能发出�
 </details>
 
 <details>
-<summary><strong><code>check.sh</code> 报引擎版本较旧、守护进程仍在运行旧二进制，或有未完成的引擎升级</strong></summary>
+<summary><strong><code>check.sh</code> 报引擎版本较旧、守护进程仍在运行旧二进制，或有未完成的更新或引擎升级</strong></summary>
 
-在终端运行 `./update.sh`。它会自动升级较旧引擎、询问是否重启早于二进制替换前启动的守护进程，并优先回滚未完成的切换，详见[升级指南](UPGRADE.zh-CN.md#reason-network-引擎)。
+在终端运行 `./update.sh`。它会从停下的阶段继续未完成的更新、自动升级较旧引擎、询问是否重启早于二进制替换前启动的守护进程，并优先回滚未完成的切换，详见[升级指南](UPGRADE.zh-CN.md#reason-network-引擎)。
 
 </details>
 

@@ -5,7 +5,7 @@ install.lang_unsupported	install: unsupported language '%s'; choose en or zh-CN
 install.grok_name_mode	install: --grok-name works with a full install, --webhook or --cloud-prompt, or on its own
 install.cpu	unsupported CPU %s
 install.no_pin	no pinned sha256 for Reason Network %s on %s
-install.download_failed	could not download Reason Network %s; nothing was installed
+install.download_failed	could not download Reason Network %s; nothing was installed. Usually there is no connection to GitHub or the download stalled: check the network, then run again
 install.checksum	checksum mismatch for reason-network-%s.tar.gz (expected %s, got %s); nothing was installed. Run again to download it again; if it keeps failing, do not install it
 install.no_binary	the downloaded archive has no reason-network binary; nothing was installed
 install.binary_version	the downloaded binary does not report Reason Network %s; nothing was installed

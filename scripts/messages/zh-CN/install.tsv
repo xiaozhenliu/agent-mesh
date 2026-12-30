@@ -5,7 +5,7 @@ install.lang_unsupported	install：不支持的语言“%s”，请选择 en 或
 install.grok_name_mode	install：--grok-name 只能用于完整安装、--webhook 或 --cloud-prompt，或单独使用
 install.cpu	不支持的 CPU：%s
 install.no_pin	没有 Reason Network %s 在 %s 上的固定 sha256
-install.download_failed	无法下载 Reason Network %s；没有安装任何东西
+install.download_failed	无法下载 Reason Network %s；没有安装任何东西。通常是连不上 GitHub 或下载停住了：检查网络后再运行一次
 install.checksum	reason-network-%s.tar.gz 的校验和不符（应为 %s，实际为 %s）；没有安装任何东西。再运行一次会重新下载；如果一直失败，请不要安装它
 install.no_binary	下载的压缩包里没有 reason-network 程序；没有安装任何东西
 install.binary_version	下载的程序报告的版本不是 Reason Network %s；没有安装任何东西

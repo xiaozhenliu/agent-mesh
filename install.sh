@@ -160,7 +160,8 @@ fetch_engine() {   # $1: empty directory; leaves the verified binary at $1/reaso
     *) die "$(tq install.cpu "$(uname -m)")" ;;
   esac
   want="$(pinned_sha256 "$VERSION/$target")" || die "$(tq install.no_pin "$VERSION" "$target")"
-  curl -fsSL "https://github.com/reason-machines/reason-network/releases/download/$VERSION/reason-network-$target.tar.gz" \
+  curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 60 \
+    "https://github.com/reason-machines/reason-network/releases/download/$VERSION/reason-network-$target.tar.gz" \
     -o "$1/e.tgz" || die "$(tq install.download_failed "$VERSION")"
   got="$(shasum -a 256 "$1/e.tgz" | cut -d' ' -f1)"
   [ "$got" = "$want" ] || die "$(tq install.checksum "$target" "$want" "$got")"

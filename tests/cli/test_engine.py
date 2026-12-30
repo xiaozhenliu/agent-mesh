@@ -683,6 +683,20 @@ class CloudEngineCommands(FakeEngineMixin, unittest.TestCase):
         for digest in table[version].values():
             self.assertRegex(digest, r"^[0-9a-f]{64}$")
 
+    def test_the_real_table_keeps_every_trusted_build_a_release_has_pinned(self):
+        version = re.search(r'^VERSION="v([0-9.]+)"$', (ROOT / "box/rn-cloud-setup.sh").read_text(), re.M).group(1)
+        released = {
+            "0.12.17": {
+                "x86_64-unknown-linux-musl": "b17efa53714f9991e77b592cb62bc09fdf7991e1f612a785ea22ed04ab653f0b",
+                "aarch64-unknown-linux-musl": "be0dd5698bf252acc62acb1c1503b9136ef7d6972d0ac603f54772ccd5620e6a",
+            },
+        }
+        self.assertIn(version, released, "add the newly pinned version to this list")
+        table = rn_engine().PINNED_BUILDS
+        for version, builds in released.items():
+            with self.subTest(version=version):
+                self.assertEqual(table.get(version), builds)
+
     def test_launcher_runs_only_allowed_commands_with_the_engine_env(self):
         self.rn.parent.mkdir(parents=True)
         self.rn.write_text('#!/bin/sh\necho "args=$* NO_UPDATE=$REASON_NETWORK_NO_UPDATE '
@@ -1398,8 +1412,9 @@ class MacUpgrade(UpgradeSupport, InstallHarness, unittest.TestCase):
                 result = self.run_tty(repo, "--no-pull", answers=["y"])
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("could not be downloaded or verified; the engine was not changed", result.stderr)
-                if case == "checksum":
-                    self.assertIn("checksum mismatch", result.stderr)
+                self.assertIn("check the network, then run ./update.sh again", result.stderr)
+                self.assertIn("checksum mismatch" if case == "checksum" else "the download stalled", result.stderr)
+                self.assert_stall_limit()
                 self.assertEqual((self.version(self.rn), self.daemon(self.rn_home)), (OLD, old_pid))
                 self.assertEqual((self.backups(), self.leftovers()), ([], []))
                 self.assertTrue(self.loaded())
@@ -2362,6 +2377,63 @@ class CloudUpgrade(FakeEngineMixin, InstallHarness, unittest.TestCase):
                 self.assert_reported(result.stdout)
                 self.assertEqual([b.name for b in sorted(self.box.glob("engine-backup-*"))],
                                  ["engine-backup-20261111T000000Z", "engine-backup-20261111T000000Z-2"])
+
+    def cloud_update(self):
+        root = self.box.parent
+        git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        self.env = {k: v for k, v in self.env.items() if not k.startswith("GIT_")}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+        def run(*args):
+            return subprocess.run([*git, *args], env=self.env, check=True, capture_output=True, text=True).stdout.strip()
+
+        if not (root / ".git").exists():
+            for name in ("rn-cloud-update.sh", "rn-cloud.sh"):
+                shutil.copy(ROOT / "box" / name, self.box / name)
+            for name in ("basename", "bash", "git"):
+                self.tool(name, f'exec "{shutil.which(name)}" "$@"')
+            run("init", "-q")
+            run("commit", "-q", "--allow-empty", "-m", "release")
+        return subprocess.run(["/bin/bash", str(self.box / "rn-cloud-update.sh"), "--after-checkout", "v0.0.2",
+                               run("rev-parse", "HEAD"), "0123456789abcdef"], env=self.env, input="", capture_output=True, text=True, timeout=120)
+
+    def cloud_bin(self):
+        return subprocess.run([sys.executable, "-I", str(self.box / "rn-engine.py"), "cloud-bin", "--base", str(self.box)],
+                              env=self.env, capture_output=True, text=True, timeout=60)
+
+    def test_after_a_failed_download_the_old_engine_is_accepted_only_while_its_build_is_pinned(self):
+        for kept in (True, False):
+            with self.subTest(old_build_pinned=kept):
+                self.setUp()
+                self.cloud()
+                if not kept:
+                    self.pin_builds({NEW: fake_engine(NEW).encode()})
+                self.start(self.rn, self.rn_home)
+                self.send(self.rn, self.rn_home, "m1", "kept")
+                curl = (self.bin / "curl").read_text()
+                self.tool("curl", 'echo "curl $*" >> "$CALL_LOG"; exit 28')
+                result = self.cloud_update()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("could not download Reason Network", result.stderr)
+                self.assertIn("no connection to GitHub or the download stalled: check the network", result.stderr)
+                self.assert_stall_limit()
+                self.assertIn("STOP: the engine step failed", result.stdout)
+                self.assertNotIn("agent-mesh-result DONE", result.stdout)
+                self.assertEqual(self.version(self.rn), OLD)
+                self.assertEqual(self.daemon_version(self.rn_home), OLD)
+                check = self.cloud_bin()
+                if kept:
+                    self.assertEqual((check.returncode, check.stdout.strip()), (0, str(self.rn)), check.stderr)
+                else:
+                    self.assertEqual(check.returncode, 1, check.stdout)
+                    self.assertIn("is not a Reason Network build pinned by agent-mesh", check.stderr)
+                (self.bin / "curl").write_text(curl)
+                result = self.cloud_update()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("agent-mesh-result DONE v0.0.2", result.stdout)
+                self.assertEqual(self.version(self.rn), NEW)
+                self.assertEqual(self.messages(self.rn_home), {"m1": "kept"})
+                self.assertEqual(self.cloud_bin().returncode, 0)
 
     def test_cloud_upgrade_never_downgrades_a_pinned_newer_build(self):
         for layout in ("new", "old"):

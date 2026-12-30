@@ -149,3 +149,5 @@ check.rename_damaged	the rename record in deployed.json cannot be read
 check.former_live	the old address %s still reaches %s until %s
 check.former_expired	the old address %s no longer reaches %s (since %s); messages sent to it wait unread
 check.former_expired_fix	tell the senders the new address; to use the old one again: %s
+check.update_unfinished	an update has not finished; it stopped at '%s'
+check.update_unfinished_fix	run ./update.sh in a terminal to continue it from there

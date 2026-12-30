@@ -10,7 +10,7 @@ English uses the original filenames (`README.md`, `AGENT-INSTALL.md`, and so on)
 
 ## Release versions
 
-`VERSION` is the agent-mesh project version (`major.minor.patch`); the installer reports it with `./install.sh --version`. Reason Network v0.12.17 is a separate pinned dependency: `VERSION` in `install.sh` and `box/rn-cloud-setup.sh`, each with the same table of release SHA-256 checksums for all four targets. Change both scripts together; `tests/cli/test_engine.py` checks that they agree. For a release, update `VERSION`, both README version labels, `llms.txt`, and both changelogs together. Record compatibility changes and upgrade instructions. The documentation checker verifies the README and changelog versions. Use `v<VERSION>` for an annotated tag on the public release commit, and preserve existing tags.
+`VERSION` is the agent-mesh project version (`major.minor.patch`); the installer reports it with `./install.sh --version`. Reason Network v0.12.17 is a separate pinned dependency: `VERSION` in `install.sh` and `box/rn-cloud-setup.sh`, each with the same table of release SHA-256 checksums for all four targets. Change both scripts together; `tests/cli/test_engine.py` checks that they agree. `PINNED_BUILDS` in `box/rn-engine.py` lists the engine builds `[BOT-CLOUD]` accepts: add the new version there and keep the earlier ones, so a cloud whose engine upgrade fails keeps working on its old engine. Remove a version only when it is no longer safe to run. The same test file lists every version pinned there; add the new one to that list too. For a release, update `VERSION`, both README version labels, `llms.txt`, and both changelogs together. Record compatibility changes and upgrade instructions. The documentation checker verifies the README and changelog versions. Use `v<VERSION>` for an annotated tag on the public release commit, and preserve existing tags.
 
 ## Translation rules
 
@@ -26,7 +26,7 @@ English uses the original filenames (`README.md`, `AGENT-INSTALL.md`, and so on)
 
 ## Check a change offline
 
-These offline checks can run on a development computer or CI, without connecting to `[BOT-CLOUD]` or using `[GROK-UI]`. This repository's CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks on pushes to `main` and on pull requests, on Linux and macOS; a change that touches only the user documentation (the Markdown files in the root and `dsh/README*.md`, `llms.txt`, `LICENSE`) skips it, and [`.github/workflows/docs.yml`](.github/workflows/docs.yml) runs the documentation check on every push and pull request. Run from the distribution root:
+These offline checks can run on a development computer or CI, without connecting to `[BOT-CLOUD]` or using `[GROK-UI]`. This repository's CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks on pushes to `main` and on pull requests, on Linux only, so run them on a Mac before you change code that runs there; a change that touches only the user documentation (the Markdown files in the root and `dsh/README*.md`, `llms.txt`, `LICENSE`) skips it, and [`.github/workflows/docs.yml`](.github/workflows/docs.yml) runs the documentation check on every push and pull request. Run from the distribution root:
 
 ```bash
 python3 scripts/check_docs.py
@@ -38,11 +38,11 @@ node dsh/reason-network-bridge.test.mjs
 bash scripts/check_shell.sh
 ```
 
-`scripts/check_shell.sh` finds every `*.sh` file, runs `bash -n` on each, then runs ShellCheck on them, following the files they source; `scripts/msg.sh` is checked on its own as bash. It needs `shellcheck`; without it, `bash scripts/check_shell.sh --syntax-only` runs only `bash -n`, and the CI shellcheck job still runs the full check. The macOS CI job runs the syntax check only.
+`scripts/check_shell.sh` finds every `*.sh` file, runs `bash -n` on each, then runs ShellCheck on them, following the files they source; `scripts/msg.sh` is checked on its own as bash. It needs `shellcheck`; without it, `bash scripts/check_shell.sh --syntax-only` runs only `bash -n`, and the CI shellcheck job still runs the full check.
 
 Each package under `tests/` runs in its own process; discovering the whole `tests/` tree at once is refused. To run one module, use `python3 -m unittest tests.<package>.<module>`, for example `python3 -m unittest tests.cli.test_engine`.
 
-CI splits the CLI tests into four parts that run in parallel on each runner: `python3 -m tests.parts cli <part>`, where `<part>` is `update`, `engine`, `install` or `other`. `tests/parts.py` lists the modules of the first three; `other` runs every remaining CLI module, so a new module needs no change there. Together the four parts run the same tests as the `tests/cli` command above; they can also run side by side on a development computer.
+CI splits the CLI tests into four parts that run in parallel for each Python version: `python3 -m tests.parts cli <part>`, where `<part>` is `update`, `engine`, `install` or `other`. `tests/parts.py` lists the modules of the first three; `other` runs every remaining CLI module, so a new module needs no change there. Together the four parts run the same tests as the `tests/cli` command above; they can also run side by side on a development computer.
 
 `installed()`, `two_ready()` and `added()` in the CLI tests set up a Bot through the real scripts, which takes a few seconds each time. `tests/cli/snapshots.py` builds each of them once per test class and starting state; when a later test of the class makes the same call, it replays the files that build changed and checks the result against it. The tests of a class therefore share one folder path; after a test that leaves a process or thread running, the next tests move to a new path and build again. A replay keeps the times, request ids and PIDs that the first build wrote, so a test that compares them with a time it computes builds live with `type(self).installed.__wrapped__(self)` (likewise for the other two).
 

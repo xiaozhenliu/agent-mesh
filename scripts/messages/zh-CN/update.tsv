@@ -83,7 +83,7 @@ update.e_relay_after_restart	relay 没有在重启后的引擎上启动；见上
 update.e_upgrade	== 引擎 1. 把 Reason Network %s 升级到 %s
 update.e_upgrade_explain	下载 %s 并核对固定的 sha256，停止 relay，备份程序和 ~/.reason/network，替换程序，重启守护进程并确认\n新版本在运行，然后启动 relay。失败时只放回旧程序；期间收到的消息保留。
 update.e_no_tmp	无法在 %s 中创建临时目录
-update.e_download_failed	新引擎无法下载或核对失败；引擎没有改动
+update.e_download_failed	新引擎无法下载或核对失败；引擎没有改动。原因见上一行；如果是下载失败，检查网络后再运行 ./update.sh
 update.e_relay_no_stop	无法停止 relay 服务；引擎没有改动
 update.e_not_undone	引擎升级失败，且没有完全撤销；见上面的步骤
 update.e_failed_back	引擎升级失败；已恢复 Reason Network %s

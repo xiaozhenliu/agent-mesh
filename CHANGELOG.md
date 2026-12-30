@@ -4,6 +4,20 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.11.6 — 2026-12-30
+
+This release fixes a relay that could not start with a damaged state file (#76), an unfinished update that `agent-mesh check` did not report (#59), and engine downloads that hung or were cut off while still progressing (#36). Run `agent-mesh update` to update both computers. No need to paste the routine prompt again.
+
+### Changed
+
+- The engine download has no total time limit; it stops when it cannot connect or stays below 1 KB/s for 60 seconds, and the error suggests checking the network and running again (#36).
+- The README explains how to download the engine by hand for a first install (#36).
+
+### Fixed
+
+- When the relay's saved state is damaged, the relay keeps a copy, starts empty and tells you through the Bot, instead of failing at every start (#76).
+- `agent-mesh check` shows `WARN` when an update stopped before it finished, with the stage and the command that continues it (#59).
+
 ## v0.11.5 — 2026-12-28
 
 This release fixes three installation issues (#79, #83, #85). Run `agent-mesh update` to upgrade. You do not need to paste the routine prompt again.

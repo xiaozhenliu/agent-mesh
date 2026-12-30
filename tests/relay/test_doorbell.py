@@ -341,6 +341,57 @@ class Hardening(HardeningFixture, DoorbellCases, unittest.TestCase):
         self.assertEqual(r2.s.spool, [])
         self.assertEqual(self.calls, [])
 
+    def test_a_damaged_state_file_is_kept_logged_and_reported_once(self):
+        path = Path(tmp) / "state.json"
+        copies = lambda: sorted(Path(tmp).glob("state.json.bad-*"))
+        self.addCleanup(lambda: [p.unlink() for p in copies()])
+        for damaged in (b"", b'{"spool": [{"id": "m1"', b"\xff\xfe", b"[]", b"null", b'{"seen": null}',
+                        b'{"nonces": null}', b'{"spool": {}}', b"[" * 200000):
+            with self.subTest(damaged=damaged):
+                self.setUp()
+                path.write_bytes(damaged)
+                with self.assertLogs("agent-relay", "ERROR") as logs:
+                    r = self.restart()
+                self.assertEqual(len(logs.output), 1)
+                [bad] = copies()
+                self.assertEqual(bad.read_bytes(), damaged)
+                self.assertEqual([a["key"] for a in r.s.alerts], [bad.name])
+                self.assertLessEqual(len(r.s.alerts[0]["text"]), rr.ALERT_ITEM_CHARS)
+                self.assertEqual(r.s.spool, [])
+                again = self.restart()
+                self.assertEqual([a["key"] for a in again.s.alerts], [bad.name])
+                self.assertEqual(copies(), [bad])
+                again.flush()
+                self.assertEqual(len(self.posts), 1)
+                self.assertIn("saved state was damaged", self.posts[0])
+                self.assertIn(bad.name, self.posts[0])
+                bad.unlink()
+
+    def test_a_state_file_that_cannot_be_read_is_left_alone_and_stops_the_relay(self):
+        clean_state()
+        path = Path(tmp) / "state.json"
+        path.mkdir()
+        self.addCleanup(clean_state)
+        with self.assertLogs("agent-relay", "ERROR") as logs, self.assertRaises(OSError):
+            self.restart()
+        self.assertEqual(len(logs.output), 1)
+        self.assertEqual([p.name for p in Path(tmp).glob("state.json*")], ["state.json"])
+
+    def test_a_missing_state_file_starts_empty_without_a_notice(self):
+        clean_state()
+        with mock.patch.object(rr.logging.getLogger("agent-relay"), "error") as error:
+            r = self.restart()
+        error.assert_not_called()
+        self.assertEqual((r.s.alerts, r.s.spool), ([], []))
+        self.assertEqual(list(Path(tmp).glob("state.json.bad-*")), [])
+
+    def test_state_is_flushed_to_disk_before_it_replaces_the_old_file(self):
+        steps, fsync, replace = [], os.fsync, os.replace
+        with mock.patch.object(rr.os, "fsync", lambda fd: (steps.append(os.fstat(fd).st_size), fsync(fd))[1]), \
+                mock.patch.object(rr.os, "replace", lambda a, b: (steps.append("replace"), replace(a, b))[1]):
+            self.r.s.save()
+        self.assertEqual(steps, [(Path(tmp) / "state.json").stat().st_size, "replace"])
+
     def test_state_readable_by_previous_version(self):
         self.r.handle([self.m("x", i="m1")])
         on_disk = json.loads((Path(tmp) / "state.json").read_text())

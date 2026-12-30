@@ -10,7 +10,7 @@
 
 ## 发布版本
 
-`VERSION` 记录 agent-mesh 项目版本（`major.minor.patch`），可用 `./install.sh --version` 查询。Reason Network v0.12.17 是独立固定的依赖版本：写在 `install.sh` 和 `box/rn-cloud-setup.sh` 的 `VERSION` 里，两个脚本各有一张相同的发布包 SHA-256 表，覆盖全部四个平台。两个脚本要一起改，`tests/cli/test_engine.py` 会核对二者一致。发布时一并更新 `VERSION`、两份 README 中的版本标识、`llms.txt` 和两份更新日志，记录兼容性变化及升级说明。文档检查会核对 README 和更新日志版本。在公开发布提交上创建 `v<VERSION>` 格式的附注 tag，保留已有 tag。
+`VERSION` 记录 agent-mesh 项目版本（`major.minor.patch`），可用 `./install.sh --version` 查询。Reason Network v0.12.17 是独立固定的依赖版本：写在 `install.sh` 和 `box/rn-cloud-setup.sh` 的 `VERSION` 里，两个脚本各有一张相同的发布包 SHA-256 表，覆盖全部四个平台。两个脚本要一起改，`tests/cli/test_engine.py` 会核对二者一致。`box/rn-engine.py` 的 `PINNED_BUILDS` 列出 `[BOT-CLOUD]` 认可的引擎构建：在这里加上新版本，并保留之前的版本，这样引擎升级失败的云端还能用旧引擎继续工作。只有某个版本不再能安全运行时才移除它。同一个测试文件列出这张表里的所有版本，新版本也要加进去。发布时一并更新 `VERSION`、两份 README 中的版本标识、`llms.txt` 和两份更新日志，记录兼容性变化及升级说明。文档检查会核对 README 和更新日志版本。在公开发布提交上创建 `v<VERSION>` 格式的附注 tag，保留已有 tag。
 
 ## 翻译规则
 
@@ -26,7 +26,7 @@
 
 ## 离线检查
 
-以下离线检查可在开发电脑或 CI 上运行，不需要连接 `[BOT-CLOUD]` 或操作 `[GROK-UI]`。本仓库的 CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在推送到 `main` 和每个 pull request 时，于 Linux 和 macOS 上运行同一组检查；只改用户文档（根目录的 Markdown 文件和 `dsh/README*.md`、`llms.txt`、`LICENSE`）时跳过它，由 [`.github/workflows/docs.yml`](.github/workflows/docs.yml) 在每次推送和 pull request 时运行文档检查。在公开发行目录根部运行：
+以下离线检查可在开发电脑或 CI 上运行，不需要连接 `[BOT-CLOUD]` 或操作 `[GROK-UI]`。本仓库的 CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在推送到 `main` 和每个 pull request 时，于 Linux 上运行同一组检查，不含 macOS，所以改动在 Mac 上运行的代码时，请先在 Mac 上运行它们；只改用户文档（根目录的 Markdown 文件和 `dsh/README*.md`、`llms.txt`、`LICENSE`）时跳过它，由 [`.github/workflows/docs.yml`](.github/workflows/docs.yml) 在每次推送和 pull request 时运行文档检查。在公开发行目录根部运行：
 
 ```bash
 python3 scripts/check_docs.py
@@ -38,11 +38,11 @@ node dsh/reason-network-bridge.test.mjs
 bash scripts/check_shell.sh
 ```
 
-`scripts/check_shell.sh` 找出所有 `*.sh` 文件，逐个运行 `bash -n`，再用 ShellCheck 检查（跟进它们 source 的文件）；`scripts/msg.sh` 按 bash 单独检查。它需要 `shellcheck`；没有安装时，`bash scripts/check_shell.sh --syntax-only` 只运行 `bash -n`，完整检查仍由 CI 的 shellcheck 作业执行。macOS 上的 CI 作业只做语法检查。
+`scripts/check_shell.sh` 找出所有 `*.sh` 文件，逐个运行 `bash -n`，再用 ShellCheck 检查（跟进它们 source 的文件）；`scripts/msg.sh` 按 bash 单独检查。它需要 `shellcheck`；没有安装时，`bash scripts/check_shell.sh --syntax-only` 只运行 `bash -n`，完整检查仍由 CI 的 shellcheck 作业执行。
 
 `tests/` 下的每个测试包单独一个进程运行，不支持一次发现整个 `tests/` 目录。单个模块用 `python3 -m unittest tests.<包>.<模块>`，例如 `python3 -m unittest tests.cli.test_engine`。
 
-CI 在每种运行环境上把 CLI 测试分成四部分并行运行：`python3 -m tests.parts cli <部分>`，`<部分>` 为 `update`、`engine`、`install` 或 `other`。`tests/parts.py` 列出前三部分的模块，`other` 运行其余全部 CLI 模块，新增模块无须改动它。四部分合起来与上面 `tests/cli` 那条命令运行的测试相同，在开发电脑上也可以同时运行。
+CI 对每个 Python 版本把 CLI 测试分成四部分并行运行：`python3 -m tests.parts cli <部分>`，`<部分>` 为 `update`、`engine`、`install` 或 `other`。`tests/parts.py` 列出前三部分的模块，`other` 运行其余全部 CLI 模块，新增模块无须改动它。四部分合起来与上面 `tests/cli` 那条命令运行的测试相同，在开发电脑上也可以同时运行。
 
 CLI 测试里的 `installed()`、`two_ready()` 和 `added()` 通过真实脚本搭好一个 Bot，每次要几秒。`tests/cli/snapshots.py` 让它们在每个测试类、每种起始状态下只构建一次；同一类里后面的测试以相同方式调用时，重放那次构建改动过的文件，并与它的结果核对。因此同一类的测试共用一个目录路径；某个测试留下仍在运行的进程或线程后，后面的测试换用新路径并重新构建。重放保留首次构建写下的时间、请求 id 和 PID，需要拿它们与自己算出的时间比较的测试，用 `type(self).installed.__wrapped__(self)`（另外两个同理）现场构建。
 

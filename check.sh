@@ -481,6 +481,9 @@ case "$recover" in
   *) bad "$(tq check.prompt_recover)" "$(tq check.prompt_recover_fix)" ;;
 esac
 
+stage="$(python3 "$state" txn-get stage 2>/dev/null)" || stage=""
+[ -z "$stage" ] || warn "$(tq check.update_unfinished "$stage")" "$(tq check.update_unfinished_fix)"
+
 echo
 [ "$fail" = 0 ] && echo "RESULT ok" || echo "RESULT $(tq check.result_fail)"
 exit "$fail"

@@ -83,7 +83,7 @@ update.e_relay_after_restart	the relay did not start on the restarted engine; se
 update.e_upgrade	== engine 1. upgrade Reason Network %s to %s
 update.e_upgrade_explain	It downloads %s and checks its pinned sha256, stops the relays, backs up the binary and ~/.reason/network,\nreplaces the binary, restarts the daemon and checks the new one runs, then starts the relays. On failure only\nthe old binary is put back; mail received meanwhile stays.
 update.e_no_tmp	cannot create a temporary directory in %s
-update.e_download_failed	the new engine could not be downloaded or verified; the engine was not changed
+update.e_download_failed	the new engine could not be downloaded or verified; the engine was not changed. The line above says which; if the download failed, check the network, then run ./update.sh again
 update.e_relay_no_stop	could not stop the relay service; the engine was not changed
 update.e_not_undone	the engine upgrade failed and was not fully undone; see the steps above
 update.e_failed_back	the engine upgrade failed; Reason Network %s is back

@@ -149,3 +149,5 @@ check.rename_damaged	deployed.json 里的改名记录无法读取
 check.former_live	旧地址 %s 仍能送达 %s，直到 %s
 check.former_expired	旧地址 %s 已不再送达 %s（自 %s 起）；发往它的消息会一直未读
 check.former_expired_fix	把新地址告诉发件人；想重新使用旧地址：%s
+check.update_unfinished	有一次更新没有完成，停在 '%s'
+check.update_unfinished_fix	在终端里运行 ./update.sh，从这里继续
